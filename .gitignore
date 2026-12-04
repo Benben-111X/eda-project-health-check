@@ -1,0 +1,24 @@
+# 操作系统
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 临时与日志
+*.tmp
+*.log
+!docs/run-logs/*.json
+
+# 本地敏感配置（API Key 等绝不入库）
+.env
+.env.*
+secrets/
+
+# 大体积二进制产物（examples 下保留小体积证据文件，大文件按需用 Git LFS 或 Release）
+*.eprj3
+*.zip
+*.7z

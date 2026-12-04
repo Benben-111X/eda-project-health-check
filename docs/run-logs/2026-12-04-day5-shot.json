@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-04",
+  "day": "Day5",
+  "step": "export-schematic-png",
+  "environment": {
+    "os": "Windows 10/11 x64 (PowerShell 5.1)",
+    "user": "王瑾瑞",
+    "eda_version": "4.1.123",
+    "cli_version": "JLCEDA Pro 4.1.100.53085c8e",
+    "bridge_version": "4.1.123.e61f456f",
+    "sessionId": "72e5fbd1-b000-4201-8949-53ed4a52137e",
+    "session_origin": "user",
+    "project_uuid": "8ce757ec767f48522bb33312c1472a9b936650b7979c46b764547be445b87e08",
+    "project_name": "/New Project_2026-12-04_14-16-41"
+  },
+  "command": "lceda-pro invoke --session 72e5fbd1-b000-4201-8949-53ed4a52137e --ext-uuid eda --code \"const p=await eda.dmt_Project.getCurrentProjectInfo(); const pageUuid=p.data[0].schematic.page[0].uuid; const tabId=await eda.dmt_EditorControl.openDocument(pageUuid); await eda.dmt_EditorControl.zoomToAllPrimitives(); await new Promise(r=>setTimeout(r,2500)); const blob=await eda.dmt_EditorControl.getCurrentRenderedAreaImage(tabId); const dirs=await eda.sys_FileSystem.getProjectsPaths(); const dir=dirs[0].replace(/\\\\/g,'/'); const savePath=dir+'/sch.png'; const saved=await eda.sys_FileSystem.saveFileToFileSystem(savePath,blob,undefined,true); return {saved:saved,size:blob.size,path:savePath};\"",
+  "result": {
+    "ok": true,
+    "value": {
+      "saved": true,
+      "size": 41784,
+      "path": "C:/Users/王瑾瑞/Documents/LCEDA-Pro/projects/sch.png"
+    },
+    "logs": [],
+    "durationMs": 4607
+  },
+  "artifact": {
+    "path": "C:/Users/王瑾瑞/Documents/LCEDA-Pro/projects/sch.png",
+    "size_bytes": 41784,
+    "format": "PNG",
+    "note": "zoomToAllPrimitives 后等待 2500ms 再截取当前渲染区域，画面为画布上 1kΩ/10kΩ/100nF 三个元件。"
+  },
+  "notes": [
+    "截图前先 openDocument 拿到 tabId，再 zoomToAllPrimitives 让所有元件入镜，等待渲染完成后调用 getCurrentRenderedAreaImage(tabId)。",
+    "blob 直接传给 saveFileToFileSystem 写盘，无需手动转 base64。"
+  ]
+}

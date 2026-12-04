@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-04",
+  "day": "Day5",
+  "step": "export-bom-csv",
+  "environment": {
+    "os": "Windows 10/11 x64 (PowerShell 5.1)",
+    "user": "王瑾瑞",
+    "eda_version": "4.1.123",
+    "cli_version": "JLCEDA Pro 4.1.100.53085c8e",
+    "bridge_version": "4.1.123.e61f456f",
+    "sessionId": "72e5fbd1-b000-4201-8949-53ed4a52137e",
+    "session_origin": "user",
+    "project_uuid": "8ce757ec767f48522bb33312c1472a9b936650b7979c46b764547be445b87e08",
+    "project_name": "/New Project_2026-12-04_14-16-41",
+    "pageUuid_prefix": "cf8777a35489ec5e"
+  },
+  "command": "lceda-pro invoke --session 72e5fbd1-b000-4201-8949-53ed4a52137e --ext-uuid eda --code \"const dirs=await eda.sys_FileSystem.getProjectsPaths(); const dir=dirs[0].replace(/\\\\/g,'/'); const p=await eda.dmt_Project.getCurrentProjectInfo(); const pageUuid=p.data[0].schematic.page[0].uuid; const tabId=await eda.dmt_EditorControl.openDocument(pageUuid); await new Promise(r=>setTimeout(r,2500)); const f=await eda.sch_ManufactureData.getBomFile('BOM','csv'); const txt=await f.text(); const savePath=dir+'/BOM.csv'; const saved=await eda.sys_FileSystem.saveFileToFileSystem(savePath,new Blob([txt],{type:'text/csv'}),undefined,true); return {dir:dir,pageUuid:pageUuid,name:f.name,size:f.size,saved:saved,preview:txt.slice(0,400)};\"",
+  "result": {
+    "ok": true,
+    "value": {
+      "dir": "C:/Users/王瑾瑞/Documents/LCEDA-Pro/projects",
+      "pageUuid": "cf8777a35489ec5e（终端截图被截断，完整值以本机返回为准）",
+      "name": "BOM.csv",
+      "size": 584,
+      "saved": true,
+      "preview": "No.\tQuantity\tComment\tDesignator\tFootprint\tValue\tManufacturer Part\tManufacturer\tSupplier Part\tSupplier\n1\t1\t100nF\tC?\tC0603\t100nF\tFCC0603B104K500CT\tFOJAN(富捷)\tC5137636\tLCSC\n2\t1\t1kΩ\tR?\tR0603\t1kΩ\tFRC0603F1001TS\tFOJAN(富捷)\tC21190\tLCSC\n3\t1\t10kΩ\tR?\tR0603\t10kΩ\tFRC0603F1002TS\tFOJAN(富捷)\tC25804\tLCSC"
+    },
+    "logs": [],
+    "durationMs": 3537
+  },
+  "artifact": {
+    "path": "C:/Users/王瑾瑞/Documents/LCEDA-Pro/projects/BOM.csv",
+    "size_bytes": 584,
+    "note": "导出文件落在 projects 根目录；EDA 工程文件夹在 projects/New Project_2026-12-04_14-16-41/ 子目录，二者不同层。"
+  },
+  "notes": [
+    "元件由 GUI「放置(P)→器件/复用模块(P)...」(Shift+F) 从立创商城窗口放置：100nF 电容、1kΩ 与 10kΩ 电阻，均为 0603 封装。",
+    "位号显示 R?/C? 是因为未手动标注，BOM 导出仍正常，正式脚本可自动编号。",
+    "pageUuid 完整值在用户终端截图中被截断，此处仅记录前缀；复现脚本动态读取 p.data[0].schematic.page[0].uuid，无需硬编码。"
+  ]
+}
