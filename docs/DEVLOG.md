@@ -120,3 +120,39 @@
 - **下一步**：
   1. 提交 `Export-Drc.ps1`、`Export-Netlist.ps1`、`scripts/README.md`、Day10 三个 DRC run-log、网表 run-log 与 `examples/day5-minimal-loop/Netlist.net`，commit/push。
   2. 进入核心开发：用 CLI 新建 3 个「缺陷测试工程」（未连线/位号重复/封装缺失等），跑 DRC+BOM+网表，产出第一版中文体检报告与跨文件一致性核对。
+
+## Day11：第一版离线体检器 Invoke-HealthCheck.ps1（R001–R003，VM 全量自测通过）
+
+- **目标**：把 Day5/Day10 已归档的 BOM、Protel2 网表、DRC run-log 三类证据解析成结构化数据，先落地最稳的 3 条体检规则，产出第一份中文 `reports/health-report-<时间>.md`。本脚本**不连 EDA、不改工程**，只离线读证据，可反复跑、可接 CI。
+- **产物（`scripts/`）**：
+  1. `Invoke-HealthCheck.ps1`（UTF-8 带 BOM，PS 5.1 兼容，零第三方依赖）：
+     - **BOM 解析**：Tab 分隔 10 列（No/Quantity/Comment/Designator/Footprint/Value/Manufacturer Part/Manufacturer/Supplier Part/Supplier），按表头名取值（不依赖列位置，容忍缺列错位）；同料号合并行的 `Designator` 用逗号列举（如 `R1,R3`），用正则全局抽取合法位号；识别 `R?/C?` 未标注占位符并按占位符归并计数。
+     - **网表解析（真机首检后重写）**：主路径按顶层 `[ ]` 元件属性段切分，用状态机按「标签行 → 下一非空普通行取值」配对 `DESIGNATOR/FOOTPRINT/PARTTYPE/VALUE/Supplier Part/Manufacturer Part` 等字段（大小写不敏感、兼容空值标签如 `Reuse Block` 后直接跟下一标签、兼容 `Manufacturer=FOJAN(富捷)` 值内英文括号、忽略段尾孤立 `*`）；无 `[ ]` 段时回退 `( )` 连接块解析（同行 `DESIGNATOR` 元件块 + 网络块，并从引脚反推元件集合）。GBK/ANSI 编码读取（UTF-8 严格解码失败回退 GB2312）。
+     - **DRC 解析**：兼容 Export-Drc.ps1 加工版（`value.violations[].primitivesText/primitives`）与 CLI 原始版（`primitives` 字符串数组 / 对象数组 `{designator,name}`），取最新 `*export-drc.json`。
+     - **规则引擎**：R001 位号重复/未标注/BOM↔网表不一致（严重/警告）；R002 BOM 缺封装/缺料号/缺数值（警告/提示）；R003 DRC `CHECKFLOATPIN` 悬空引脚 + 网表整元件未接入网络（警告/提示）。
+     - **报告**：输出 `reports/health-report-<yyyy-MM-dd-HHmmss>.md`（总体结论、严重/警告/提示计数、输入概览、按级别排序的问题明细含定位/说明/修复建议、规则边界）与同名 `.json`（机读）；控制台打印摘要；退出码 0 全过 / 1 仅警告 / 2 有严重（CI 判失败）。
+     - **`-Example` 内置缺陷样例**：在临时目录生成「重复 R1 + 未标注 C? + 缺封装/料号 R3 + 网表缺 R3/多 C1,R2 + DRC 悬空引脚」的最小证据，无需 EDA 即可自测；`-InputDir` 自动在 `examples/day5-minimal-loop` 找 BOM/网表、在 `docs/run-logs` 找最新 DRC；也可用 `-Bom/-Netlist/-Drc` 显式指定，`-NoWrite` 只打印不落盘。
+  2. `tests/verify_logic.py`：VM 侧无 PowerShell 时的等价逻辑断言（缺陷样例 8 项命中、正常样例 0 误报），仅开发自检用，用户本机以 `.ps1` 为准。
+  3. `scripts/README.md` 增加脚本清单行与第 8 节用法（含规则表、退出码、编码说明）。
+- **VM 验证（pwsh 7.4.6 真实运行，非仅静态检查）**：
+  - AST 解析零语法错误；`-Example` 端到端跑出「严重 1 / 警告 7 / 合计 8」，8 条问题与预期逐条一致，退出码 2；生成的 Markdown 报告结构完整、中文正常。
+  - 用 Day5 真实未标注态 BOM（`C?/R?` 三行）单独体检，正确归并报出 `C?`、`R?` 两处未标注（退出码 1）。
+  - Python 等价断言：缺陷样例 ALL PASS、正常样例 ALL PASS；真机首检修复后新增「高保真方括号样例」（GBK 编码、`[ ]` 三段、空值标签、厂商名含括号、无网络块、六引脚 DRC），三套样例合计 ALL PASS。
+- **真机首检与网表解析修复（2026-12-05 13:17 首检 → 13:56 复测通过）**：
+  - **首检现象**：用户本机 PS 5.1 用 `-InputDir examples\day5-minimal-loop` 对真实三件套首检，摘要「严重 0 / 警告 3 / 合计 3」（R?、C? 未标注 + R003 六引脚悬空），但报告「输入概览」显示 Protel2 网表「元件 0 个、网络 0 个」，与网表文件实际含 R1/R2/C1 矛盾。
+  - **根因（读用户回传的 `Get-Content Netlist.net -Raw` 全文截图定位）**：嘉立创专业版真机导出的 `Netlist.net` 是 `PROTEL NETLIST 2.0` 头 + 3 个 `[ ]` 元件属性段，标签独占一行、值在下一行（`DESIGNATOR` 与中段 `Designator` 大小写混合且段内重复），全文没有 `( )` 网络连接块（当前工程只放元件、未连线，DRC 六脚全悬空印证）。修复前解析器只按圆括号深度切顶层块、且要求 `DESIGNATOR` 与值同一行，因此一个元件都没解析到。
+  - **修复（PS 三处 + Python 同步）**：① `Parse-Netlist` 重写为 `[ ]` 属性段状态机主路径 + `( )` 连接块兜底，结果新增 `BlockFormat`、元件对象新增 `ManufacturerPart/Value`；② 4.3 BOM↔网表交叉核对增加「BOM 全为 `R?/C?` 占位（正式位号 0）而网表有正式位号」保护：跳过位号差集（否则会把 R1/R2/C1 误报成「网表有 BOM 无」），改发一条 R001 提示说明两份文件导出时点/标注状态不一致、建议重新标注后重导；③ 报告概览网表统计区分「元件>0 且网络=0（未连线/属性格式，正常）」与「元件=0 且网络=0（疑似解析失败）」两种措辞。
+  - **VM 回归（pwsh 7.4.6 重装后真实运行）**：AST 零错误；`-Example` 仍为「严重 1 / 警告 7 / 合计 8」、退出码 2、报告落临时目录且不污染仓库 `reports/`；高保真方括号样例（GBK 网表 + 全占位 BOM + 六引脚 DRC）跑出「严重 0 / 警告 3 / 提示 1 / 合计 4」，JSON 网表 `components=3、nets=0、designators=[R2,C1,R1]`，新增 BOM 全占位提示、无误报差集、DRC 悬空命中且不重复提示整元件未接入；`tests/verify_logic.py` 三套样例 ALL PASS；脚本最终 41640 字节、UTF-8 BOM（`efbb bf`）。
+  - **用户本机复测（PS 5.1，13:56）**：IWR 覆盖后 `dir` 显示 41640 字节，重跑真实三件套摘要「严重 0 / 警告 3 / 提示 1 / 合计 4」，四条逐条命中（R?、C?、R003 六引脚、BOM 全占位提示定位 C1/R1/R2），新报告概览正确显示「网表元件 3 个，网络 0 个（未解析到网络连接块；若原理图尚未连线则属正常，连通性以 DRC 为准）」。
+- **踩坑 / 经验（供后续脚本复用）**：
+  - **PowerShell 变量大小写不敏感，参数名与解析结果变量同名会互相覆盖**：参数 `-Bom` 与解析结果 `$bom` 是同一个变量，`$bom = Parse-Bom $Bom` 后入参路径被解析对象覆盖，导致下一次 `Parse-Bom $Bom` 收到对象报「Path 为 null」。修复：解析结果统一加 `Data` 后缀（`$bomData/$netData/$drcData`），参数路径保持 `$Bom/$Netlist/$Drc`。
+  - **`$env:TEMP` 在 Linux pwsh 为空**：`Join-Path $env:TEMP ...` 报 null；改为 `$env:TEMP ?? $env:TMP ?? [IO.Path]::GetTempPath()` 跨平台兜底（Windows 本机 `$env:TEMP` 正常，不影响用户）。
+  - **网表存在两种 Protel2 形态**：真机落盘是 `PROTEL NETLIST 2.0` + `DESIGNATOR/FOOTPRINT/PARTTYPE` 属性块（GBK），官方英文文档示例是 `(网络名 位号-引脚 ...)` 连接块；解析器必须两种都兼容，且连接块形态要能反推元件集合，否则 BOM↔网表核对会因「网表元件数 0」误报全部位号缺失。
+  - **BOM 按表头名取值而非固定列序号**：样例数据行若漏写一列会整体错位，按 `$h['Designator']` 等表头名取值可免疫；这也是真机 BOM 列序稳定但仍建议按名取的原因。
+  - **BOM 数据行号口径统一为「不含表头的序号」**（首条数据=1），避免重复位号提示与缺字段提示行号差 1。
+  - **未标注占位符按文本归并**：同一 `R?` 出现多行时只报一条并注明数量，避免报告刷屏。
+- **Day11 收尾（待提交）**：用户本机复测通过后，把 `Invoke-HealthCheck.ps1`、`scripts/README.md`、`docs/DEVLOG.md`、`tests/verify_logic.py` 与 `reports/` 下修复后的正确报告（`health-report-2026-12-05-135621.md/.json`）一并 `git add -A` 提交推送；首检错误报告 `health-report-2026-12-05-131701.*`（网表 0 元件的旧解析产物）不入库，DEVLOG 已留存根因与修复过程。
+- **下一步（Day12）**：
+  1. 用 CLI 新建/改造 1 个故意缺陷工程（位号重复或未标注、缺封装/料号、悬空引脚），导出三件套后跑体检，验证检出率与「修复建议 → 改 EDA → 重导 → 复检」闭环；随后推进 TC-02（BOM↔原理图/网表一致性，已部分实现）与 TC-03（缺封装/料号，R002 已覆盖 BOM 侧，待补网表封装比对）。
+  2. 顺带核对 `Export-Netlist.ps1` 日志「网络块数 7」的计数口径（真机文件无 `( )` 网络段，疑似正则数到属性值内括号如 `FOJAN(富捷)`），改为按 `( )` 顶层块或 `[ ]` 段精确计数。
+  3. 体检报告纳入 `reports/` 目录并随 Git 提交；README 验收表 AC-07 从 ⬜ 推进到 🚧/✅（待真实缺陷工程人工核对）。

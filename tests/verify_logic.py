@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Day11 体检器逻辑等价验证（VM 侧无 PowerShell 时使用）。
+用与 Invoke-HealthCheck.ps1 相同的解析/规则，对内置缺陷样例与正常样例断言命中。
+仅用于开发自检，不参与用户本机运行；用户本机跑 .ps1 为准。
+"""
+import re, sys, json, tempfile, os
+
+def parse_bom(text):
+    text = text.replace('\\t', '\t')  # 兼容样例里误写的字面 \t
+    lines = [l for l in text.splitlines() if l.strip()]
+    delim = '\t' if '\t' in lines[0] else ','
+    headers = [h.strip() for h in lines[0].split(delim)]
+    rows = []
+    all_des = []
+    unlabeled = []
+    for i, line in enumerate(lines[1:], start=2):
+        cells = [c.strip() for c in line.split(delim)]
+        h = {headers[c]: (cells[c] if c < len(cells) else '') for c in range(len(headers))}
+        des_raw = h.get('Designator') or h.get('Designators') or ''
+        # 与 PS Get-Designators 对齐：全局抽取所有合法位号（逗号/空格分隔均可）
+        des = re.findall(r'(?<![A-Za-z0-9_])([A-Za-z]{1,4}\d{1,5})(?![0-9])', des_raw.upper())
+        # 兜底：若上面因边界未命中，再用宽松模式抓一次（覆盖 R1,R3 这类合并列）
+        if not des:
+            des = re.findall(r'([A-Za-z]{1,4}\d{1,5})', des_raw.upper())
+        all_des += des
+        if re.search(r'[A-Za-z]{1,4}\s*[?*]', des_raw) and not des:
+            unlabeled.append(des_raw)
+        rows.append(dict(line=i, des_raw=des_raw, des=des,
+                         fp=h.get('Footprint',''), val=h.get('Value',''),
+                         supp=h.get('Supplier Part',''), mfr=h.get('Manufacturer Part','')))
+    return rows, all_des, unlabeled
+
+NET_LABELS = {
+    'DESIGNATOR','FOOTPRINT','PARTTYPE','DESCRIPTION','COMPONENT KIND','ADD INTO BOM',
+    'CONVERT TO PCB','DEVICE','PCB LAYER','SYMBOL','UNIQUE ID','NAME','REUSE BLOCK',
+    'GROUP ID','CHANNEL ID','LCSC PART NAME','SUPPLIER PART','MANUFACTURER',
+    'MANUFACTURER PART','SUPPLIER FOOTPRINT','JLCPCB PART CLASS','DATASHEET','SUPPLIER',
+    '3D MODEL TITLE','TYPE','VALUE','TOLERANCE','POWER(WATTS)','VOLTAGE-SUPPLY(MAX)',
+    'TEMPERATURE COEFFICIENT','OPERATING TEMPERATURE'
+}
+NET_TARGET = {
+    'DESIGNATOR':'Designator','FOOTPRINT':'Footprint','PARTTYPE':'PartType','NAME':'Name',
+    'SUPPLIER PART':'SupplierPart','MANUFACTURER PART':'ManufacturerPart','VALUE':'Value'
+}
+
+def _norm_label(s):
+    return re.sub(r'\s+', ' ', s.strip().upper())
+
+def _parse_component_block(block):
+    fields, pending = {}, None
+    for raw in block.splitlines():
+        ln = raw.strip()
+        if not ln:
+            continue
+        lab = _norm_label(ln)
+        if lab in NET_LABELS:
+            pending = NET_TARGET.get(lab)  # 非目标标签 -> None（清空待赋值，兼容空值标签）
+            continue
+        if pending is not None:
+            fields[pending] = ln
+            pending = None
+    return fields
+
+def parse_net(text):
+    comps, nets = {}, {}
+    # 主路径：真机嘉立创 Protel2 元件属性段 [ ... ]（标签行/值行交替，通常无网络块）
+    sq, depth, start = [], 0, -1
+    for i, ch in enumerate(text):
+        if ch == '[':
+            if depth == 0: start = i
+            depth += 1
+        elif ch == ']':
+            depth -= 1
+            if depth == 0 and start >= 0:
+                sq.append(text[start+1:i]); start = -1
+    for b in sq:
+        f = _parse_component_block(b)
+        m = re.match(r'^\s*([A-Za-z]{1,4}\d{1,5})\s*$', f.get('Designator', ''))
+        if not m:
+            continue
+        d = m.group(1).upper()
+        comps[d] = dict(fp=f.get('Footprint',''), part=f.get('PartType',''),
+                        name=f.get('Name',''), supp=f.get('SupplierPart',''),
+                        mfr=f.get('ManufacturerPart',''), val=f.get('Value',''))
+    if comps:
+        return comps, nets
+
+    # 兜底：官方简化 Protel2 圆括号 ( ... ) 块（同行 DESIGNATOR 元件块 / 网络连接块）
+    depth, start = 0, -1
+    blocks = []
+    for i, ch in enumerate(text):
+        if ch == '(':
+            if depth == 0: start = i
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+            if depth == 0 and start >= 0:
+                blocks.append(text[start+1:i]); start = -1
+    for b in blocks:
+        m = re.search(r'(?im)^\s*DESIGNATOR\s+([A-Za-z]{1,4}\d{1,5})\s*$', b)
+        if m:
+            d = m.group(1).upper()
+            fp = re.search(r'(?im)^\s*FOOTPRINT\s+(.+?)\s*$', b)
+            comps[d] = dict(fp=fp.group(1).strip() if fp else '')
+            continue
+        ls = [x.strip() for x in b.splitlines() if x.strip()]
+        if ls:
+            pins = []
+            for ln in ls[1:]:
+                pm = re.search(r'([A-Za-z]{1,4}\d{1,5})\s*-\s*([A-Za-z0-9]+)', ln)
+                if pm: pins.append(pm.group(1).upper()+'.'+pm.group(2))
+            if pins:
+                nets.setdefault(ls[0], []).extend(pins)
+    # 兜底：无 DESIGNATOR 元件块时，从连接块引脚反推元件集合
+    if not comps and nets:
+        for pins in nets.values():
+            for p in pins:
+                d = p.split('.')[0]
+                comps.setdefault(d, dict(fp=''))
+    return comps, nets
+
+def parse_drc(obj):
+    v = obj.get('value',{}).get('violations') or obj.get('violations') or (obj if isinstance(obj,list) else [])
+    out=[]
+    for x in v:
+        prims=[]
+        for p in x.get('primitives',[]):
+            if isinstance(p,str): prims.append(p)
+            elif isinstance(p,dict) and p.get('designator'): prims.append(f"{p['designator']}.{p.get('name','')}")
+        out.append(dict(rule=x.get('rule'), type=x.get('type'), prims=prims,
+                        text=x.get('primitivesText') or ' | '.join(prims)))
+    return out
+
+def run_rules(bom_rows, bom_des, bom_un, net_comps, net_nets, drc_viol):
+    f=[]
+    # R001 BOM 内部重复
+    g={}
+    for r in bom_rows:
+        for d in r['des']: g.setdefault(d,[]).append(r['line'])
+    for d,locs in g.items():
+        if len(set(locs))>1: f.append(('R001','严重',f'重复位号 {d}'))
+    for u in bom_un: f.append(('R001','警告',f'未标注 {u}'))
+    # BOM vs 网表（BOM 全为 R?/C? 占位时跳过差集，改提示，避免误报）
+    bs=set(bom_des); ns=set(net_comps)
+    if not bs and bom_un:
+        f.append(('R001','提示','BOM 尚未标注正式位号，暂无法与网表逐位号核对'))
+    else:
+        for d in bs-ns: f.append(('R001','警告',f'BOM有网表无 {d}'))
+        for d in ns-bs: f.append(('R001','警告',f'网表有BOM无 {d}'))
+    # R002
+    for r in bom_rows:
+        loc=','.join(r['des']) or f"行{r['line']}"
+        if not r['fp']: f.append(('R002','警告',f'缺封装 {loc}'))
+        if not r['supp'] and not r['mfr']: f.append(('R002','警告',f'缺料号 {loc}'))
+        if not r['val']: f.append(('R002','提示',f'缺数值 {loc}'))
+    # R003 DRC
+    for v in drc_viol:
+        if v['rule'].upper()=='CHECKFLOATPIN':
+            f.append(('R003','警告',f"悬空 {v['text']}"))
+    # 网表整元件无引脚（DRC 已报悬空的元件不重复提示，与 PS 版 drcFloatDes 去重一致）
+    connected=set()
+    for pins in net_nets.values():
+        for p in pins: connected.add(p.split('.')[0])
+    drc_float=set()
+    for v in drc_viol:
+        if v['rule'].upper()=='CHECKFLOATPIN':
+            for p in v['prims']:
+                dd=p.split('.')[0]
+                if dd: drc_float.add(dd.upper())
+    for d in net_comps:
+        if d not in connected and d not in drc_float:
+            f.append(('R003','提示',f'整元件未接入网络 {d}'))
+    return f
+
+DEFECT_BOM = """No.	Quantity	Comment	Designator	Footprint	Value	Manufacturer Part	Manufacturer	Supplier Part	Supplier
+1	1	1kΩ	R1	R0603	1kΩ	FRC0603F1001TS	FOJAN	C21190	LCSC
+2	1	1kΩ	R1	R0603	1kΩ	FRC0603F1001TS	FOJAN	C21190	LCSC
+3	1	100nF	C?	C0603	100nF	FCC0603B104K500CT	FOJAN	C5137636	LCSC
+4	1	10kΩ	R3		10kΩ				
+"""
+DEFECT_NET = """PROTEL NETLIST 2.0
+(
+R1
+R1-1 0603WAF1001T5E-1 Input
+R1-2 0603WAF1001T5E-2 Input
+)
+(
+C1
+C1-1 CC0603KRX7R9BB104-1 Passive
+C1-2 CC0603KRX7R9BB104-2 Passive
+)
+(
+R2
+R2-1 0603WAF1002T5E-1 Input
+R2-2 0603WAF1002T5E-2 Input
+)
+(
+VCC
+R1-1 0603WAF1001T5E-1 Input
+)
+(
+GND
+R1-2 0603WAF1001T5E-2 Input
+C1-2 CC0603KRX7R9BB104-2 Passive
+)
+"""
+DEFECT_DRC = {"ok":True,"value":{"passed":False,"violations":[
+ {"rule":"CHECKFLOATPIN","type":"warn","primitivesText":"R2.2 | R2.1 | C1.1",
+  "primitives":[{"designator":"R2","name":"2"},{"designator":"R2","name":"1"},{"designator":"C1","name":"1"}]}]}}
+
+GOOD_BOM = """No.	Quantity	Comment	Designator	Footprint	Value	Manufacturer Part	Manufacturer	Supplier Part	Supplier
+1	2	1kΩ	R1,R3	R0603	1kΩ	FRC0603F1001TS	FOJAN(富捷)	C21190	LCSC
+2	1	10kΩ	R2	R0603	10kΩ	FRC0603F1002TS	FOJAN(富捷)	C25804	LCSC
+3	1	100nF	C1	C0603	100nF	FCC0603B104K500CT	FOJAN(富捷)	C5137636	LCSC
+"""
+GOOD_NET = """PROTEL NETLIST 2.0
+(
+R1
+R1-1 0603WAF1001T5E-1 Input
+R1-2 0603WAF1001T5E-2 Input
+)
+(
+R2
+R2-1 0603WAF1002T5E-1 Input
+R2-2 0603WAF1002T5E-2 Input
+)
+(
+R3
+R3-1 0603WAF1001T5E-1 Input
+R3-2 0603WAF1001T5E-2 Input
+)
+(
+C1
+C1-1 CC0603KRX7R9BB104-1 Passive
+C1-2 CC0603KRX7R9BB104-2 Passive
+)
+(
+VCC
+R1-1 0603WAF1001T5E-1 Input
+R3-1 0603WAF1001T5E-1 Input
+)
+(
+GND
+R1-2 0603WAF1001T5E-2 Input
+R2-1 0603WAF1002T5E-1 Input
+R3-2 0603WAF1001T5E-2 Input
+C1-2 CC0603KRX7R9BB104-2 Passive
+)
+(
+MID
+R2-2 0603WAF1002T5E-2 Input
+C1-1 CC0603KRX7R9BB104-1 Passive
+)
+"""
+GOOD_DRC = {"ok":True,"value":{"passed":True,"violations":[]}}
+
+# 真机形态：嘉立创专业版 Protel2 导出，[ ] 元件属性段（标签行/值行交替），无 ( ) 网络块；
+# 模拟 GBK 中文（Python 字符串直接写 UTF-8 即可，PS 侧 Read-TextAuto 会回退 GB2312）、
+# Manufacturer 值内含英文括号、空值标签（Reuse Block 后直接 Group ID）、段尾 *、DESIGNATOR 出现两次。
+SQUARE_BOM = """No.	Quantity	Comment	Designator	Footprint	Value	Manufacturer Part	Manufacturer	Supplier Part	Supplier
+1	1	1kΩ	R?	R0603	1kΩ	FRC0603F1001TS	FOJAN(富捷)	C2907002	LCSC
+2	1	10kΩ	R?	R0603	10kΩ	FRC0603F1002TS	FOJAN(富捷)	C2906982	LCSC
+3	1	100nF	C?	C0603	100nF	FCC0603B104K500CT	FOJAN(富捷)	C5137636	LCSC
+"""
+SQUARE_NET = """PROTEL NETLIST 2.0
+[
+DESIGNATOR
+R1
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1001TS
+DESCRIPTION
+1kΩ 1% 100mW 75V
+Component kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+FRC0603F1001TS
+PCB Layer
+Default
+Symbol
+FRC0603F1001TS
+Designator
+R1
+Unique ID
+gge1
+Name
+1kΩ
+Reuse Block
+Group ID
+Channel ID
+LCSC Part Name
+1kΩ 1% 100mW
+Supplier Part
+C2907002
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1001TS
+Supplier Footprint
+0603
+Value
+1kΩ
+*
+]
+[
+DESIGNATOR
+R2
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1002TS
+Symbol
+FRC0603F1002TS
+Designator
+R2
+Unique ID
+gge2
+Name
+10kΩ
+Supplier Part
+C2906982
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1002TS
+Supplier Footprint
+0603
+Value
+10kΩ
+*
+]
+[
+DESIGNATOR
+C1
+FOOTPRINT
+C0603
+PARTTYPE
+FCC0603B104K500CT
+Symbol
+FCC0603B104K500CT
+Designator
+C1
+Unique ID
+gge3
+Name
+100nF
+Supplier Part
+C5137636
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FCC0603B104K500CT
+Supplier Footprint
+0603
+Value
+100nF
+*
+]
+"""
+SQUARE_DRC = {"ok":True,"value":{"passed":False,"violations":[
+ {"rule":"CHECKFLOATPIN","type":"warn","primitivesText":"R1.2 | R1.1 | R2.2 | R2.1 | C1.1 | C1.2",
+  "primitives":[{"designator":"R1","name":"2"},{"designator":"R1","name":"1"},
+                 {"designator":"R2","name":"2"},{"designator":"R2","name":"1"},
+                 {"designator":"C1","name":"1"},{"designator":"C1","name":"2"}]}]}}
+
+def check(name, bom, net, drc, expect_substrings, forbid=()):
+    br,bd,bu = parse_bom(bom)
+    nc,nn = parse_net(net)
+    dv = parse_drc(drc)
+    findings = run_rules(br,bd,bu,nc,nn,dv)
+    joined = '\n'.join(f"{a}|{b}|{c}" for a,b,c in findings)
+    print(f"\n=== {name} ===")
+    for f in findings: print(" ", f)
+    ok = True
+    for s in expect_substrings:
+        if s not in joined:
+            print(f"  ❌ 期望命中但未找到: {s}"); ok=False
+    for s in forbid:
+        if s in joined:
+            print(f"  ❌ 不应命中但出现: {s}"); ok=False
+    print("  RESULT:", "PASS" if ok else "FAIL")
+    return ok
+
+allok=True
+allok &= check("缺陷样例", DEFECT_BOM, DEFECT_NET, DEFECT_DRC,
+    ["R001|严重|重复位号 R1","R001|警告|未标注 C?","R001|警告|BOM有网表无 R3",
+     "R001|警告|网表有BOM无 C1","R001|警告|网表有BOM无 R2",
+     "R002|警告|缺封装 R3","R002|警告|缺料号 R3","R003|警告|悬空 R2.2"],
+    forbid=[])
+allok &= check("正常样例", GOOD_BOM, GOOD_NET, GOOD_DRC, [],
+    forbid=["R001","R002","R003"])
+
+# 真机方括号元件段样例：解析器必须识别 R1/R2/C1 与封装/料号；BOM 全占位时只给提示不误报差集
+print("\n=== 真机方括号样例 ===")
+sq_br, sq_bd, sq_bu = parse_bom(SQUARE_BOM)
+sq_nc, sq_nn = parse_net(SQUARE_NET)
+sq_dv = parse_drc(SQUARE_DRC)
+print("  网表元件:", sorted(sq_nc.keys()), "网络:", len(sq_nn))
+for d in sorted(sq_nc):
+    print("   ", d, sq_nc[d])
+sq_findings = run_rules(sq_br, sq_bd, sq_bu, sq_nc, sq_nn, sq_dv)
+for f in sq_findings: print("  ", f)
+sq_joined = '\n'.join(f"{a}|{b}|{c}" for a,b,c in sq_findings)
+if set(sq_nc.keys()) != {'R1','R2','C1'}:
+    print("  ❌ 网表元件位号解析错误"); allok=False
+if sq_nc.get('R1',{}).get('fp') != 'R0603' or sq_nc.get('R1',{}).get('supp') != 'C2907002':
+    print("  ❌ R1 封装/料号解析错误"); allok=False
+if sq_nc.get('C1',{}).get('fp') != 'C0603' or sq_nc.get('C1',{}).get('supp') != 'C5137636':
+    print("  ❌ C1 封装/料号解析错误"); allok=False
+if len(sq_nn) != 0:
+    print("  ❌ 无连线工程不应解析出网络块"); allok=False
+if "R001|提示|BOM 尚未标注正式位号" not in sq_joined:
+    print("  ❌ 缺少 BOM 全占位提示"); allok=False
+for bad in ["网表有BOM无 R1","网表有BOM无 R2","网表有BOM无 C1"]:
+    if bad in sq_joined:
+        print(f"  ❌ 不应误报: {bad}"); allok=False
+if "R003|警告|悬空" not in sq_joined:
+    print("  ❌ 缺少 DRC 悬空警告"); allok=False
+if "整元件未接入网络" in sq_joined:
+    print("  ❌ DRC 已报悬空的元件不应重复提示整元件未接入"); allok=False
+print("  RESULT:", "PASS" if allok else "FAIL")
+
+print("\n==== 总结果:", "ALL PASS" if allok else "HAS FAILURE", "====")
+sys.exit(0 if allok else 1)

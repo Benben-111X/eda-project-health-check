@@ -1,0 +1,91 @@
+{
+    "generatedAt":  "2026-12-05 13:56:21",
+    "input":  {
+                  "bom":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day5-minimal-loop\\BOM.csv",
+                  "netlist":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day5-minimal-loop\\Netlist.net",
+                  "drc":  "C:\\eda-project-health-check\\eda-project-health-check\\docs\\run-logs\\2026-12-05-124845-export-drc.json"
+              },
+    "summary":  {
+                    "severe":  0,
+                    "warning":  3,
+                    "tip":  1,
+                    "total":  4
+                },
+    "bom":  {
+                "rows":  3,
+                "designators":  [
+
+                                ],
+                "unlabeled":  [
+                                  "C?",
+                                  "R?",
+                                  "R?"
+                              ]
+            },
+    "netlist":  {
+                    "components":  3,
+                    "nets":  0,
+                    "componentDesignators":  [
+                                                 "R2",
+                                                 "R1",
+                                                 "C1"
+                                             ]
+                },
+    "drc":  {
+                "violationCount":  1,
+                "violations":  [
+                                   {
+                                       "Rule":  "CHECKFLOATPIN",
+                                       "Type":  "warning",
+                                       "Net":  "",
+                                       "Primitives":  [
+                                                          "R1.2",
+                                                          "R1.1",
+                                                          "R2.2",
+                                                          "R2.1",
+                                                          "C1.1",
+                                                          "C1.2"
+                                                      ],
+                                       "PrimitiveText":  "R1.2 | R1.1 | R2.2 | R2.1 | C1.1 | C1.2"
+                                   }
+                               ]
+            },
+    "findings":  [
+                     {
+                         "rule":  "R001",
+                         "category":  "位号完整性",
+                         "level":  "警告",
+                         "title":  "BOM 中存在未标注位号（R?/C?）",
+                         "location":  "C?",
+                         "detail":  "BOM 位号列出现未标注占位符「C?」，说明该元件尚未分配正式位号。",
+                         "suggestion":  "在 EDA 中执行重新标注（或手动给元件分配 R1/C1 等唯一位号），保存后重新导出 BOM。"
+                     },
+                     {
+                         "rule":  "R001",
+                         "category":  "位号完整性",
+                         "level":  "警告",
+                         "title":  "BOM 中存在未标注位号（R?/C?）",
+                         "location":  "R?",
+                         "detail":  "BOM 位号列出现 2 处未标注占位符「R?」，说明这些元件尚未分配正式位号。",
+                         "suggestion":  "在 EDA 中执行重新标注（或手动给元件分配 R1/C1 等唯一位号），保存后重新导出 BOM。"
+                     },
+                     {
+                         "rule":  "R001",
+                         "category":  "位号完整性",
+                         "level":  "提示",
+                         "title":  "BOM 尚未标注正式位号，暂无法与网表逐位号核对",
+                         "location":  "C1, R1, R2",
+                         "detail":  "BOM 中 3 处位号仍是占位符（R?/C?），而网表已含正式位号（C1、R1、R2）。两份文件导出时点/标注状态不一致，直接比对会产生误报，故本轮跳过位号差集核对。",
+                         "suggestion":  "在 EDA 中执行「工具 → 标注/重新标注」（或手动分配 R1/C1 等唯一位号），保存后重新导出 BOM 与网表，再运行本体检器做位号一致性核对。"
+                     },
+                     {
+                         "rule":  "R003",
+                         "category":  "电气连接",
+                         "level":  "警告",
+                         "title":  "DRC 报告悬空引脚（未连接）",
+                         "location":  "R1.2 | R1.1 | R2.2 | R2.1 | C1.1 | C1.2",
+                         "detail":  "DRC 规则 CHECKFLOATPIN（级别 warning）报告未连接引脚：R1.2 | R1.1 | R2.2 | R2.1 | C1.1 | C1.2。",
+                         "suggestion":  "在原理图中把这些引脚接到正确网络（导线/网络标签/电源标志）；若确为预留空脚，可在 EDA 中放置“无连接标记（No ERC/NC）”消除告警。"
+                     }
+                 ]
+}

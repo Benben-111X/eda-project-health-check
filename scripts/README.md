@@ -24,6 +24,7 @@
 | `Export-Shot.ps1` | 自动取会话 → 导出原理图截图 sch.png → 存档 run-log → 复制到 examples | Day9 已完成 |
 | `Export-Drc.ps1` | 自动取会话 → 保存并等待拓扑计算 → 跑 DRC（明细+布尔）→ 分级统计 → 存档 run-log | Day10 已完成 |
 | `Export-Netlist.ps1` | 自动取会话 → 导出 Protel2 网表 .net → 存档 run-log → 复制到 examples | Day10 已完成 |
+| `Invoke-HealthCheck.ps1` | **离线体检器**：解析 BOM/网表/DRC 证据，跑 R001–R003 规则，输出中文 Markdown+JSON 报告 | Day11 已完成 |
 
 ## 用法
 
@@ -135,6 +136,56 @@ $sid
 
 > 若原理图数据不满足网表导出要求（如引脚编号重复），EDA 会返回 `undefined`，
 > 脚本会明确报错并提示原因，不会伪造网表。
+
+### 8. 一键工程体检（Invoke-HealthCheck.ps1，Day11）
+
+前置：**不需要打开 EDA**。本脚本只读取已经导出并归档的证据文件（BOM.csv /
+Netlist.net / DRC run-log），离线生成中文体检报告，可反复运行、可接入 CI。
+
+先跑内置缺陷样例自测（不依赖 EDA，验证脚本本身能检出问题）：
+
+```powershell
+.\scripts\Invoke-HealthCheck.ps1 -Example
+```
+
+对 Day5 真实归档三件套体检（自动在 `examples\day5-minimal-loop` 找 BOM/网表，
+在 `docs\run-logs` 找最新 DRC run-log）：
+
+```powershell
+.\scripts\Invoke-HealthCheck.ps1 -InputDir examples\day5-minimal-loop
+```
+
+也可以显式指定三个文件：
+
+```powershell
+.\scripts\Invoke-HealthCheck.ps1 `
+  -Bom examples\day5-minimal-loop\BOM.csv `
+  -Netlist examples\day5-minimal-loop\Netlist.net `
+  -Drc docs\run-logs\2026-12-05-124845-export-drc.json
+```
+
+报告输出到 `reports\health-report-<yyyy-MM-dd-HHmmss>.md`（人读）和同名 `.json`
+（机读）。控制台同时打印分级摘要。退出码：`0` 全过、`1` 仅有警告、`2` 存在严重问题
+（便于 CI 判失败）。
+
+首批规则（Day11）：
+
+| 规则 | 检查内容 | 默认级别 |
+| --- | --- | --- |
+| R001 | 位号重复（BOM 内）、未标注占位符 `R?/C?`、BOM 与网表位号不一致 | 严重/警告 |
+| R002 | BOM 缺封装、缺立创/厂商料号、缺数值描述 | 警告/提示 |
+| R003 | DRC `CHECKFLOATPIN` 悬空引脚、网表中整元件未接入网络 | 警告/提示 |
+
+> 说明：体检器是面向学生/新手的「中文解读 + 跨文件一致性」层，不替代 EDA 自带
+> DRC/ERC，也不做板厂工艺级 DFM。证据文件更新后重跑即可刷新报告。
+> 网表按 GBK 编码读取（真机 `Netlist.net` 为 ANSI/GBK），BOM 按 UTF-8/自动探测。
+>
+> **Protel2 网表兼容两种形态**：嘉立创专业版真机导出的是 `[ ]` 元件属性段
+> （`DESIGNATOR` 等标签独占一行、值在下一行，可能没有 `( )` 网络连接块）；官方文档
+> 示例是 `( 网络名 位号-引脚 ... )` 连接块。两种都能解析。若原理图尚未连线，报告显示
+> 「网表元件 N 个、网络 0 个」属正常（连通性以 DRC 悬空引脚为准）；只有「元件 0 个且
+> 网络 0 个」才提示疑似格式不符。BOM 全为 `R?/C?` 占位而网表已有正式位号时，脚本
+> 会跳过位号差集并给一条提示，避免两份文件导出时点不一致造成误报。
 
 ## 常见问题
 
