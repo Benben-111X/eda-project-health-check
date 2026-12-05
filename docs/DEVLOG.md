@@ -95,3 +95,28 @@
 - **下一步**：
   1. 把 `scripts/`、两个 Day9 run-log、更新的 `sch.png` 与本 DEVLOG 一起 commit/push，使 GitHub 网页出现 `scripts/` 目录。
   2. 继续第 1 周清单剩余项；随后进入「3 个缺陷测试工程 + 体检报告」核心开发，并在 12 月中旬前完成报名立项。
+
+## Day10：打通 DRC 检查与 Protel2 网表导出（两脚本真机通过）
+
+- **目标**：在当前「3 个元件未连线」的最小工程上，用 CLI 跑通 `SCH_Drc.check` 与 `SCH_ManufactureData.getNetlistFile`，把 DRC 明细与网表作为 JSON/文件证据归档，为「工程体检助手」的缺陷采集层打底。
+- **先核实本机真实签名（`lceda-pro doc api`，优先级高于官方文档示例）**：
+  - `eda.sch_Drc.check(strict:boolean, userInterface:boolean, includeVerboseError:boolean)`，三参均 required、`isAsync:true`；`includeVerboseError=true` 返回 DRC 错误条目数组，`false` 直接返回布尔。官方建议 `sch_Document.save()` 后等待 8–10s 拓扑计算再 check。
+  - `eda.sch_ManufactureData.getNetlistFile(fileName?:string, netlistType?:ESYS_NetlistType)` 返回 `File | undefined`，`isAsync:true`；官方示例 `getNetlistFile('嘉立创示例_网表','Protel2')`，可配合 `saveFileToFileSystem` 落盘；引脚编号重复等不满足导出要求时会抛错。
+- **产物（`scripts/`）**：
+  1. `Export-Drc.ps1`：自动取会话 → `sch_Document.save()` → 等待 `$SettleMs`（默认 8000ms）→ 一次 invoke 同时取 `check(true,false,true)` 明细与 `check(true,false,false)` 布尔 → JS 端归一化分级（fatalError/error/warning/other，兼容 `warn`/`warning`/`w` 等写法）→ 原始返回与加工结果存 `docs/run-logs/<时间戳>-export-drc.json` → 控制台打印布尔、分级计数与前 30 条明细。
+  2. `Export-Netlist.ps1`：自动取会话 → 打开原理图页 → `getNetlistFile('Netlist','Protel2')` → `await f.text()` → `saveFileToFileSystem` 落盘到 EDA projects 目录 → run-log 存档 → 复制 `Netlist.net` 到 `examples/day5-minimal-loop/`。
+  3. `scripts/README.md` 增加第 6/7 节用法。
+- **真机结果（2026-12-05，会话 `480a899d-dd4b-4749-abe0-20c336b75632`）**：
+  - **DRC**：`passed:False`，明细总数 1，分级 `warning:1 / other:0`；唯一违规 `CHECKFLOATPIN`（未连接引脚），控制台明细 `warning(warn) | CHECKFLOATPIN | R1.2 | R1.1 | R2.2 | R2.1 | C1.1 | C1.2`。run-log：`2026-12-05-122938-export-drc.json`（首跑，type=`warn` 被误归 other）、`2026-12-05-123655-export-drc.json`（分级修复）、`2026-12-05-124405-export-drc.json`（图元显示仍为裸数字的中间版）、`2026-12-05-124845-export-drc.json`（最终修复版，图元完整）。
+  - **网表**：`Netlist.net` 2946 字节、`saved:true`、网络块数 7，已复制到 `examples/day5-minimal-loop/Netlist.net`（与 `BOM.csv`、`sch.png` 并列）；文件头 `PROTEL NETLIST 2.0`，含 R1/R2/C1 元件块与立创料号、封装、参数、数据手册链接等属性。
+- **踩坑 / 经验（重要，供后续体检报告解析复用）**：
+  - **本机 DRC 级别字符串是 `warn` 而非文档常见的 `warning`**：首版脚本只认 `warning`，把唯一一条违规归进 `other`。修复为 `normType()` 小写归一化，兼容 `fatalerror/fatal_error/fatal`、`error/err`、`warning/warn/w`。
+  - **`primitives` 真实结构是对象数组，不是字符串数组**：诊断（JS 把原始结构写 `drc-diag.json` 后读回）确认元素为 `{primitiveId, sheet, designator, name}`，其中 `designator` 是位号（`R1/R2/C1`）、`name` 是引脚号（`"1"/"2"`）。早期一次 run-log 曾观察到 `["R?.2",...]` 字符串形态，故脚本对「字符串数组 / JSON 字符串 / 对象数组」三种形态都做兼容；对象形态按 `designator + '.' + name` 拼成可读图元（如 `R1.2`）。曾误取 `p.name` 导致控制台只剩裸引脚号 `2|1|2...`，已修正。
+  - **明细对象还带 `net` 字段（网络名）**，已随 run-log 保存，后续可做「网络级」体检报告。
+  - **位号口径之谜**：Day5 放置后 DRC 图元曾显示 `R?/C?`（未标注），Day10 保存并导出网表后诊断时 `designator` 已是 `R1/R2/C1`，与网表 `Designator` 一致；说明 EDA 在保存/导出过程中会自动标注位号，并非两套导出口径不一致。
+  - **DRC 布尔与文档表述存在差异，以真机为准**：文档称「仅 warning 而无 error 时 `includeVerboseError=false` 可能返回 true」，但本机当前工程仅 1 条 `warn`，`check(true,false,false)` 仍返回 `false`。脚本不依赖该布尔，始终以 `includeVerboseError=true` 的明细数组自行分级，更稳健。
+  - **`Netlist.net` 为 GBK/ANSI 编码**：PowerShell 5.1 `Get-Content` 默认按 UTF-8 读取会出现中文乱码（如 `1k惟`、`鐧囪`），但文件字节完好；脚本用 `Copy-Item` 原样归档不做转码，后续解析网表需按 GBK（`[System.Text.Encoding]::GetEncoding('GB2312')`）读取。
+  - **诊断技巧**：当 CLI invoke 的 `$raw` 管道捕获为空时，可让 JS 用 `sys_FileSystem.saveFileToFileSystem` 把诊断对象写成 JSON 到 EDA projects 目录，再用 `Get-Content -Raw` 读回，绕开 stdout 捕获问题。
+- **下一步**：
+  1. 提交 `Export-Drc.ps1`、`Export-Netlist.ps1`、`scripts/README.md`、Day10 三个 DRC run-log、网表 run-log 与 `examples/day5-minimal-loop/Netlist.net`，commit/push。
+  2. 进入核心开发：用 CLI 新建 3 个「缺陷测试工程」（未连线/位号重复/封装缺失等），跑 DRC+BOM+网表，产出第一版中文体检报告与跨文件一致性核对。

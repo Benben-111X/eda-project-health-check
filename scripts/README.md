@@ -22,6 +22,8 @@
 | `Get-ActiveSession.ps1` | 列出 EDA 会话，自动挑选一个 alive 会话 ID（优先手动打开的 user 会话） | Day9 已完成 |
 | `Export-Bom.ps1` | 自动取会话 → 导出 BOM.csv → 存档 run-log → 复制到 examples | Day9 已完成 |
 | `Export-Shot.ps1` | 自动取会话 → 导出原理图截图 sch.png → 存档 run-log → 复制到 examples | Day9 已完成 |
+| `Export-Drc.ps1` | 自动取会话 → 保存并等待拓扑计算 → 跑 DRC（明细+布尔）→ 分级统计 → 存档 run-log | Day10 已完成 |
+| `Export-Netlist.ps1` | 自动取会话 → 导出 Protel2 网表 .net → 存档 run-log → 复制到 examples | Day10 已完成 |
 
 ## 用法
 
@@ -88,6 +90,51 @@ $sid
 
 > 截图前脚本会自动缩放画布，无需手动调整；若截图里元件不全，可在 EDA 里
 > 手动按 `Ctrl+Shift+F`（适应窗口）后重跑。
+
+### 6. 一键 DRC 检查（Export-Drc.ps1）
+
+前置：EDA 已打开含原理图的工程。脚本会先 `sch_Document.save()`，再等待
+`-SettleMs`（默认 8000ms，官方建议 8~10 秒）让编辑器完成拓扑计算，然后执行 DRC。
+
+```powershell
+.\scripts\Export-Drc.ps1
+```
+
+脚本会自动：取活跃会话 → 保存并等待 → 同时取违规明细数组与通过/失败布尔 →
+按 `fatalError / error / warning / other` 分级统计 → 原始返回存到
+`docs/run-logs/<时间戳>-export-drc.json`，并在控制台打印前 30 条明细。
+
+也可显式指定会话、调整等待时长：
+
+```powershell
+.\scripts\Export-Drc.ps1 -SessionId 你的sessionId -SettleMs 10000
+```
+
+> 注意：`passed` 布尔只反映是否存在 error 级违规；只有 warning（如未连接引脚
+> `CHECKFLOATPIN`）时布尔仍可能为 `true`。体检报告必须以 run-log 里的明细数组为准，
+> 不能只看布尔。
+
+### 7. 一键导出网表（Export-Netlist.ps1）
+
+前置：EDA 已打开含原理图的工程。
+
+```powershell
+.\scripts\Export-Netlist.ps1
+```
+
+脚本会自动：取活跃会话 → 打开原理图页 → `getNetlistFile('Netlist','Protel2')` →
+`await f.text()` 读回网表 → 落盘到 EDA 工程目录 → 原始返回存到
+`docs/run-logs/<时间戳>-export-netlist.json` → 把 `Netlist.net` 复制到
+`examples/day5-minimal-loop/`，并打印网络块数量与尾部预览。
+
+也可显式指定会话或网表类型：
+
+```powershell
+.\scripts\Export-Netlist.ps1 -SessionId 你的sessionId -NetlistType Protel2
+```
+
+> 若原理图数据不满足网表导出要求（如引脚编号重复），EDA 会返回 `undefined`，
+> 脚本会明确报错并提示原因，不会伪造网表。
 
 ## 常见问题
 
