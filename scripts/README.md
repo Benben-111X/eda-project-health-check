@@ -1,0 +1,104 @@
+# scripts/
+
+把 Day5 手动敲的 `lceda-pro` 命令固化成可复用 PowerShell 脚本。
+
+## 前置条件
+
+1. 嘉立创 EDA 专业版已安装并启动，且打开了一个工程（或空白编辑器）。
+2. 新开一个 PowerShell 窗口，先确认 CLI 可用：
+
+   ```powershell
+   lceda-pro doctor
+   ```
+
+   返回 `"connected": true` 才算就绪。
+3. 所有脚本都在仓库根目录 `eda-project-health-check` 下运行（提示符应停在
+   `...\eda-project-health-check>`）。
+
+## 脚本清单
+
+| 脚本 | 作用 | 状态 |
+| --- | --- | --- |
+| `Get-ActiveSession.ps1` | 列出 EDA 会话，自动挑选一个 alive 会话 ID（优先手动打开的 user 会话） | Day9 已完成 |
+| `Export-Bom.ps1` | 自动取会话 → 导出 BOM.csv → 存档 run-log → 复制到 examples | Day9 已完成 |
+| `Export-Shot.ps1` | 自动取会话 → 导出原理图截图 sch.png → 存档 run-log → 复制到 examples | Day9 已完成 |
+
+## 用法
+
+### 1. 查看当前会话（不带参数）
+
+```powershell
+.\scripts\Get-ActiveSession.ps1
+```
+
+会打印全部会话表格，并高亮自动选中的 sessionId。
+
+### 2. 只取 sessionId（供其他脚本 / 命令捕获）
+
+```powershell
+$sid = .\scripts\Get-ActiveSession.ps1 -AsJson
+$sid
+```
+
+### 3. 显式指定会话
+
+```powershell
+.\scripts\Get-ActiveSession.ps1 -SessionId 你的sessionId
+```
+
+### 4. 一键导出 BOM（Export-Bom.ps1）
+
+前置：EDA 已打开含原理图元件的工程，`lceda-pro doctor` 为 `connected:true`。
+
+```powershell
+.\scripts\Export-Bom.ps1
+```
+
+脚本会自动：取活跃会话 → 调 EDA 导出 `BOM.csv` → 原始返回存到
+`docs/run-logs/<时间戳>-export-bom.json` → 把 `BOM.csv` 复制到
+`examples/day5-minimal-loop/BOM.csv`，并打印大小与预览。
+
+也可显式指定会话：
+
+```powershell
+.\scripts\Export-Bom.ps1 -SessionId 你的sessionId
+```
+
+> 说明：脚本通过 `$PSScriptRoot` 定位仓库根，因此在仓库根目录运行即可；
+> 若在其他目录运行，脚本仍能找到 `examples/` 与 `docs/run-logs/`。
+
+### 5. 一键导出原理图截图（Export-Shot.ps1）
+
+前置：EDA 已打开含原理图元件的工程，原理图画布可见。
+
+```powershell
+.\scripts\Export-Shot.ps1
+```
+
+脚本会自动：取活跃会话 → 打开原理图页并 `zoomToAllPrimitives` 让元件入镜 →
+截取当前渲染区域为 `sch.png` → 原始返回存到
+`docs/run-logs/<时间戳>-export-shot.json` → 把 `sch.png` 复制到
+`examples/day5-minimal-loop/sch.png`。
+
+也可显式指定会话：
+
+```powershell
+.\scripts\Export-Shot.ps1 -SessionId 你的sessionId
+```
+
+> 截图前脚本会自动缩放画布，无需手动调整；若截图里元件不全，可在 EDA 里
+> 手动按 `Ctrl+Shift+F`（适应窗口）后重跑。
+
+## 常见问题
+
+- **`找不到 lceda-pro 命令`**：CLI 不在 PATH。重开 PowerShell；仍不行则重启电脑或在 EDA 安装目录确认 `lceda-pro.exe` 存在。
+- **`当前没有任何 EDA 会话`**：EDA 客户端没开，或没有打开任何窗口。先打开 EDA 再运行。
+- **`session list 返回 ok=false`**：把完整报错截图发来，先跑 `lceda-pro doctor` 看连接状态。
+- **重启 EDA 后 sessionId 变了**：正常现象，脚本每次自动重新获取，不要硬编码旧 ID。
+- **`无法加载脚本，因为在此系统上禁止运行脚本`**：PowerShell 执行策略限制。在**当前窗口**临时放行（只影响本窗口，关闭即失效）：
+
+  ```powershell
+  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+  ```
+
+  然后重新运行脚本。
