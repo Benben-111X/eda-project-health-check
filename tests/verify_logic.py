@@ -103,7 +103,14 @@ def parse_net(text):
             # [ ] 主路径已解析到的位号保留更完整字段，仅补充缺失位号
             if d not in comps:
                 fp = re.search(r'(?im)^\s*FOOTPRINT\s+(.+?)\s*$', b)
-                comps[d] = dict(fp=fp.group(1).strip() if fp else '')
+                part = re.search(r'(?im)^\s*PARTTYPE\s+(.+?)\s*$', b)
+                name = re.search(r'(?im)^\s*NAME\s+(.+?)\s*$', b)
+                supp = re.search(r'(?im)^\s*(?:SUPPLIER\s+PART|LCSC)\s+(.+?)\s*$', b)
+                comps[d] = dict(fp=fp.group(1).strip() if fp else '',
+                                part=part.group(1).strip() if part else '',
+                                name=name.group(1).strip() if name else '',
+                                supp=supp.group(1).strip() if supp else '',
+                                mfr='', val='')
             continue
         ls = [x.strip() for x in b.splitlines() if x.strip()]
         if ls:
@@ -113,13 +120,23 @@ def parse_net(text):
                 if pm: pins.append(pm.group(1).upper()+'.'+pm.group(2))
             if pins:
                 nets.setdefault(ls[0], []).extend(pins)
-    # 无 DESIGNATOR 元件块时，从连接块引脚反推元件集合
+    # 无 DESIGNATOR 元件块时，从连接块引脚反推元件集合（字段留空，不参与跨文件比对）
     if not comps and nets:
         for pins in nets.values():
             for p in pins:
                 d = p.split('.')[0]
-                comps.setdefault(d, dict(fp=''))
+                comps.setdefault(d, dict(fp='', part='', name='', supp='', mfr='', val=''))
     return comps, nets
+
+def norm_cmp(v, kind='text'):
+    """与 PS Normalize-CompareValue 对齐：去空白/大写；封装去掉 R/C 等前缀只留尺寸。"""
+    if v is None:
+        return ''
+    s = re.sub(r'\s+', '', str(v).strip().upper())
+    if kind == 'footprint':
+        s = re.sub(r'^[A-Z]{1,4}(\d{4,5})$', r'\1', s)
+        s = re.split(r'[(\[]', s)[0]
+    return s
 
 def parse_drc(obj):
     v = obj.get('value',{}).get('violations') or obj.get('violations') or (obj if isinstance(obj,list) else [])
@@ -155,6 +172,32 @@ def run_rules(bom_rows, bom_des, bom_un, net_comps, net_nets, drc_viol):
         if not r['fp']: f.append(('R002','警告',f'缺封装 {loc}'))
         if not r['supp'] and not r['mfr']: f.append(('R002','警告',f'缺料号 {loc}'))
         if not r['val']: f.append(('R002','提示',f'缺数值 {loc}'))
+    # R002 跨文件：BOM 与网表同一位号的封装/料号/数值一致性（位号差集归 R001）
+    bom_by_des = {}
+    for r in bom_rows:
+        for d in r['des']:
+            if d not in bom_by_des:
+                bom_by_des[d] = dict(fp=r['fp'], supp=r['supp'], mfr=r['mfr'], val=r['val'])
+            else:
+                cur = bom_by_des[d]
+                for k in ('fp','supp','mfr','val'):
+                    if not cur[k] and r[k]: cur[k] = r[k]
+    for d in sorted(net_comps):
+        if d not in bom_by_des:
+            continue
+        b, n = bom_by_des[d], net_comps[d]
+        bf, nf = norm_cmp(b['fp'], 'footprint'), norm_cmp(n.get('fp',''), 'footprint')
+        if bf and nf and bf != nf:
+            f.append(('R002','警告',f'BOM与网表封装不一致 {d}'))
+        bs, ns = norm_cmp(b['supp']), norm_cmp(n.get('supp',''))
+        if bs and ns and bs != ns:
+            f.append(('R002','警告',f'BOM与网表立创料号不一致 {d}'))
+        bm, nm = norm_cmp(b['mfr']), norm_cmp(n.get('mfr',''))
+        if bm and nm and bm != nm:
+            f.append(('R002','警告',f'BOM与网表厂商料号不一致 {d}'))
+        bv, nv = norm_cmp(b['val']), norm_cmp(n.get('val',''))
+        if bv and nv and bv != nv:
+            f.append(('R002','提示',f'BOM与网表数值不一致 {d}'))
     # R003 DRC
     for v in drc_viol:
         if v['rule'].upper()=='CHECKFLOATPIN':
@@ -390,6 +433,62 @@ C1-2 FCC0603B104K500CT-2 Passive
 """
 FIXED_DRC = {"ok":True,"value":{"passed":True,"violations":[]}}
 
+# Day12 补强 R002 跨文件比对：同一位号 BOM 与网表字段不一致。
+# R1 封装 BOM=R0603 网表=0805（归一化后仍不同）；R2 立创料号不同；C1 数值写法不同（100NF vs 100nF 归一化相同，不应报）。
+CROSS_BOM = """No.	Quantity	Comment	Designator	Footprint	Value	Manufacturer Part	Manufacturer	Supplier Part	Supplier
+1	1	1kΩ	R1	R0603	1kΩ	FRC0603F1001TS	FOJAN	C2907002	LCSC
+2	1	10kΩ	R2	R0603	10kΩ	FRC0603F1002TS	FOJAN	C2906982	LCSC
+3	1	100nF	C1	C0603	100nF	FCC0603B104K500CT	FOJAN	C5137636	LCSC
+"""
+CROSS_NET = """PROTEL NETLIST 2.0
+[
+DESIGNATOR
+R1
+FOOTPRINT
+0805
+PARTTYPE
+FRC0603F1001TS
+Supplier Part
+C2907002
+Manufacturer Part
+FRC0603F1001TS
+Value
+1kΩ
+*
+]
+[
+DESIGNATOR
+R2
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1002TS
+Supplier Part
+C9999999
+Manufacturer Part
+FRC0603F1002TS
+Value
+10kΩ
+*
+]
+[
+DESIGNATOR
+C1
+FOOTPRINT
+C0603
+PARTTYPE
+FCC0603B104K500CT
+Supplier Part
+C5137636
+Manufacturer Part
+FCC0603B104K500CT
+Value
+100NF
+*
+]
+"""
+CROSS_DRC = {"ok":True,"value":{"passed":True,"violations":[]}}
+
 def check(name, bom, net, drc, expect_substrings, forbid=()):
     br,bd,bu = parse_bom(bom)
     nc,nn = parse_net(net)
@@ -469,6 +568,24 @@ if "整元件未接入网络" in fx_joined:
     print("  ❌ 已进网络的元件不应误报整元件未接入"); allok=False
 if "R003" in fx_joined:
     print("  ❌ 修复后 DRC 0 违规且全部进网，不应出现任何 R003"); allok=False
+print("  RESULT:", "PASS" if allok else "FAIL")
+
+# Day12 补强 R002 跨文件比对：BOM↔网表同一位号封装/料号/数值不一致必须命中；
+# 归一化后等价的写法（R0603 vs 0603、100nF vs 100NF）不得误报。
+print("\n=== R002 跨文件比对样例（封装/料号不一致） ===")
+cr_br, cr_bd, cr_bu = parse_bom(CROSS_BOM)
+cr_nc, cr_nn = parse_net(CROSS_NET)
+cr_dv = parse_drc(CROSS_DRC)
+cr_findings = run_rules(cr_br, cr_bd, cr_bu, cr_nc, cr_nn, cr_dv)
+for f in cr_findings: print("  ", f)
+cr_joined = '\n'.join(f"{a}|{b}|{c}" for a,b,c in cr_findings)
+for s in ["R002|警告|BOM与网表封装不一致 R1", "R002|警告|BOM与网表立创料号不一致 R2"]:
+    if s not in cr_joined:
+        print(f"  ❌ 期望命中但未找到: {s}"); allok=False
+for bad in ["BOM与网表封装不一致 R2", "BOM与网表封装不一致 C1",
+            "BOM与网表立创料号不一致 R1", "BOM与网表数值不一致 C1"]:
+    if bad in cr_joined:
+        print(f"  ❌ 不应误报: {bad}"); allok=False
 print("  RESULT:", "PASS" if allok else "FAIL")
 
 print("\n==== 总结果:", "ALL PASS" if allok else "HAS FAILURE", "====")

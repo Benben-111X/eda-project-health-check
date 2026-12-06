@@ -183,3 +183,24 @@
   4. 验证：`python3 tests/verify_logic.py` 全量 ALL PASS（含新增共存样例）；pwsh 7.4.6 AST `SYNTAX_OK`；`-Example` 基线不变（严重 1/警告 7/提示 0/合计 8、退出码 2）；用复刻 day12-fixed 三件套（正式位号 BOM + 共存网表 + 0 违规 DRC）跑修复版 PS，结果 **严重 0/警告 0/提示 0/合计 0、退出码 0**，报告概览「网表元件 3 个，网络 3 个」。
 - **用户本机复检（2026-12-06 11:32，真机闭环）**：IWR 覆盖 `scripts/Invoke-HealthCheck.ps1`（41796 B，CDN `https://aka.doubaocdn.com/s/m5j3iB4emt`），`dir` 核对字节数一致；重跑 `.\scripts\Invoke-HealthCheck.ps1 -InputDir examples\day12-fixed` 生成 `reports/health-report-2026-12-06-113205.md/.json`，摘要 **严重 0 / 警告 0 / 提示 0 / 合计 0**，控制台「未发现首批规则覆盖的问题」。至此形成完整对照：修复前 day12-defect（DRC 6 引脚悬空、R003 警告 1）→ 修复后 day12-fixed（DRC 0 违规、体检 0/0/0/0），且体检器自身在真实共存形态下完成一次 bug 修复与回归。
 - **Day12 剩余**：① R002 网表封装↔BOM 封装跨文件比对、报告前后两次 diff（#13，拿到真实前后对照证据后做）；② 把 day12-defect/day12-fixed 两套三件套、三份体检报告（182015/182658/112157/113205）、Day12 run-logs、本 DEVLOG 段、`tests/verify_logic.py`、修复版 `Invoke-HealthCheck.ps1`、清单状态与 README 案例一并 `git add -A` 提交推送，刷新 GitHub 确认 6 commits；③ 演示视频与 ≥3 测试案例在 Day13–14 及之后。
+
+### Day12 补强（2026-12-06）：R002 跨文件一致性比对 + Compare-Reports 报告 diff
+
+- **背景**：Day12 主线闭环（commit `1853c8b`，真机 day12-defect→day12-fixed 修复闭环、共存形态 bug 修复）后，按计划补两项补强：① R002 从「BOM 行内字段缺失」扩展到「BOM↔网表同一位号封装/料号/数值一致性」；② 新增独立报告对比脚本，把修复前后两份体检 JSON 做差量，量化「消失/新增/仍存在」。
+- **R002 跨文件比对（`Invoke-HealthCheck.ps1` + `tests/verify_logic.py` 双改）**：
+  1. PS 新增 `Normalize-CompareValue`：去空白、转大写；封装按 `^[A-Z]{1,4}(\d{4,5})$` 去掉 R/C/L/D 等贴片前缀只留尺寸（`R0603` 与 `0603` 归一化为同一封装），括号备注只取主体；料号/数值仅做空白与大小写归一化（`100nF` 与 `100NF` 视为相同）。
+  2. `Invoke-Rules` 在 R002 行内缺失检查之后新增跨文件块：仅当 `$Bom.Exists -and $Net.Exists -and $Net.ComponentCount -gt 0` 时执行；先把 BOM 行按 `Designators` 展开成「位号→首个非空字段」映射（合并行/重复行补齐空字段），再遍历网表元件，按位号匹配。封装/立创料号/厂商料号「两边都有值且归一化后不等」发 R002 警告，数值不一致发 R002 提示；任一侧为空跳过（缺字段归行内缺失规则），位号差集仍归 R001，避免重复与占位态误报。
+  3. `RuleMeta` R002 标题改为「BOM 字段缺失 / 网表-BOM 不一致」，`Render-Markdown` 第四节规则边界与脚本头注释同步补充跨文件口径。
+  4. Python `run_rules` 同步实现 `bom_by_des` 展开与四项比对，新增 `norm_cmp`；`parse_net` 的圆括号 `DESIGNATOR` 元件块补充 part/name/supp/mfr/val 字段、连接块反推元件补全空字段，与 PS 对齐。
+  5. `tests/verify_logic.py` 新增 `CROSS_BOM/CROSS_NET/CROSS_DRC` 样例：R1 封装 BOM=R0603 vs 网表=0805（归一化后仍不同，命中警告）、R2 立创料号 C2906982 vs C9999999（命中警告）、C1 数值 100nF vs 100NF（归一化等价，不得误报）；断言两条命中、四条不应命中。
+- **Compare-Reports.ps1（新增，纯 PS5.1 零依赖，UTF-8 BOM，10068 B）**：
+  - 参数 `-Before`/`-After`（必填）、`-OutDir`（默认 `reports\`）、`-NoWrite`；读两份 `health-report-*.json` 的 `summary` 与 `findings`，按指纹 `规则|级别|标题|定位` 分集合，输出「已消失（修复见效）/新增（回归）/仍存在」三类，控制台彩色列表 + 摘要计数变化（严重/警告/提示/合计增减），并写 `reports\health-diff-<时间戳>.md`。
+  - 退出码：`0` 修复后无新增（全消失或仍有旧问题）、`1` 出现新增问题（回归）、`2` 参数/文件错误或 JSON 解析失败。注意 `$ErrorActionPreference='Stop'` 下 `Write-Error` 会抛异常使 `exit 2` 不执行，故错误分支改用 `Write-Host -ForegroundColor Red` 后 `exit 2`。
+  - 真机 Day12 对照命令（用户本机）：`.\scripts\Compare-Reports.ps1 -Before reports\health-report-2026-12-05-182658.json -After reports\health-report-2026-12-06-113205.json`，预期「已消失 1 条 R003 悬空、新增 0、仍存在 0」，结论「修复闭环达成」。
+- **VM 验证（pwsh 7.4.6，环境被重置后重新下载 deb 装回 `/usr/bin/pwsh`）**：
+  - `python3 tests/verify_logic.py` 全量 ALL PASS（缺陷/正常/方括号/共存/R002 跨文件五组）。
+  - PS `Invoke-HealthCheck.ps1` AST `SYNTAX_OK`；`-Example` 基线不变（严重 1/警告 7/提示 0/合计 8、退出码 2，跨文件比对未污染合成样例——样例网表为连接块反推元件、字段全空，跳过比对）。
+  - PS 跨文件不一致样例（`/tmp/d12cross`）：命中 R1 封装、R2 料号两条警告，C1 归一化等价不误报，退出码 1。
+  - PS 真机一致共存样例（正式位号 BOM + `FIXED_NET` 三 `[ ]` 段+三 `( )` 块 + 0 违规 DRC）：报告「网表元件 3 个、网络 3 个」，摘要 0/0/0/0、退出码 0，证明新规则对真机一致数据不误报。
+  - `Compare-Reports.ps1` AST `SYNTAX_OK`；三组构造场景：修复闭环（消失 1，exit 0）、回归（新增 1，exit 1）、无变化（仍存在 1，exit 0）；缺文件 exit 2；Markdown diff 报告表格与三类明细渲染正常。
+- **待用户本机执行**：IWR 覆盖 `Invoke-HealthCheck.ps1`（新 47559 B）、`tests/verify_logic.py`（新 20960 B）、`scripts/README.md`，新增 `scripts/Compare-Reports.ps1`，覆盖 `docs/DEVLOG.md`；先重跑 `day12-fixed` 体检确认仍 0/0/0/0（新规则不误报），再用 Compare-Reports 对比 182658→113205 出真机 diff，最后 `git add -A` 提交推送（提交信息由助手拟）。

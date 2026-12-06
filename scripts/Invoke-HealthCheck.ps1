@@ -7,9 +7,9 @@
     本脚本不连接 EDA、不修改工程，只读取已由 Export-Bom / Export-Netlist / Export-Drc
     导出并归档的证据文件，因此可在没有打开 EDA 的情况下反复运行、可接入 CI。
 
-    首批规则（Day11）：
+    首批规则（Day11 起，Day12 补强 R002 跨文件比对）：
       R001 位号重复 / 未标注（BOM 与网表交叉核对，严重/警告）
-      R002 BOM 关键字段缺失（封装 / 立创料号 / 数值，警告/提示）
+      R002 BOM 关键字段缺失（封装 / 立创料号 / 数值，警告/提示）+ BOM↔网表同一位号封装/料号/数值不一致（警告/提示）
       R003 悬空引脚 / 未连接网络（DRC CHECKFLOATPIN + 网表连接块交叉核对，警告）
 
     输入文件（均可通过参数显式指定；缺省在 -InputDir 下按文件名自动发现）：
@@ -59,7 +59,7 @@ $script:LevelOrder = @{ '严重' = 0; '警告' = 1; '提示' = 2 }
 # 规则元数据（报告与 JSON 共用）
 $script:RuleMeta = @{
     'R001' = @{ Title = '位号重复 / 未标注'; Category = '位号完整性'; DefaultLevel = '严重' }
-    'R002' = @{ Title = 'BOM 关键字段缺失'; Category = 'BOM 完整性'; DefaultLevel = '警告' }
+    'R002' = @{ Title = 'BOM 字段缺失 / 网表-BOM 不一致'; Category = 'BOM 完整性'; DefaultLevel = '警告' }
     'R003' = @{ Title = '悬空引脚 / 未连接网络'; Category = '电气连接'; DefaultLevel = '警告' }
 }
 
@@ -119,6 +119,23 @@ function Get-Designators {
         $out.Add($m.Groups[1].Value.ToUpper())
     }
     return $out
+}
+
+# 封装/料号/数值归一化，用于 BOM↔网表跨文件比对：
+# 去空白、转大写、统一常见封装写法（R0603 与 0603 视为同一种贴片封装；C0603 同理）。
+# 仅用于“两边都有值”时判断是否一致；空值不参与比对（缺字段由 R002 行内缺失规则负责）。
+function Normalize-CompareValue {
+    param([string]$Value, [string]$Kind = 'text')
+    if ($null -eq $Value) { return '' }
+    $s = "$Value".Trim().ToUpper()
+    $s = $s -replace '\s+', ''
+    if ($Kind -eq 'footprint') {
+        # 去掉贴片封装前缀字母（R/C/L/D 等），只保留尺寸数字，如 R0603->0603、C0603->0603
+        $s = $s -replace '^[A-Z]{1,4}(\d{4,5})$', '$1'
+        # 0603 与 0603(1608) 这类括号备注只保留主体
+        $s = ($s -split '[(\[]')[0]
+    }
+    return $s
 }
 
 # ---------------------------------------------------------------------------
@@ -519,6 +536,78 @@ function Invoke-Rules {
         }
     }
 
+    # ---- R002 跨文件：BOM 与网表同一位号的封装 / 料号 / 数值一致性 -------
+    # 仅在 BOM、网表都存在且网表解析出元件时执行；位号差集（BOM 有网表无 / 反之）已由 R001 覆盖，
+    # 这里只比对“同一位号两边都有”的字段。任一侧字段为空则跳过该项（缺失由上面的行内规则负责），
+    # 避免把“网表连接块反推元件、没有封装字段”误判成不一致。
+    if ($Bom.Exists -and $Net.Exists -and $Net.ComponentCount -gt 0) {
+        # 把 BOM 行按位号展开：一个 BOM 行可能合并多个位号（如 R1,R3），逐位号记录首个非空字段
+        $bomByDes = @{}
+        foreach ($row in $Bom.Rows) {
+            foreach ($d in $row.Designators) {
+                if (-not $bomByDes.ContainsKey($d)) {
+                    $bomByDes[$d] = [pscustomobject]@{
+                        Footprint        = $row.Footprint
+                        SupplierPart     = $row.SupplierPart
+                        ManufacturerPart = $row.ManufacturerPart
+                        Value            = $row.Value
+                        Line             = $row.Line
+                    }
+                }
+                else {
+                    # 合并行/重复行：补齐此前为空的字段
+                    $cur = $bomByDes[$d]
+                    if (-not $cur.Footprint -and $row.Footprint) { $cur.Footprint = $row.Footprint }
+                    if (-not $cur.SupplierPart -and $row.SupplierPart) { $cur.SupplierPart = $row.SupplierPart }
+                    if (-not $cur.ManufacturerPart -and $row.ManufacturerPart) { $cur.ManufacturerPart = $row.ManufacturerPart }
+                    if (-not $cur.Value -and $row.Value) { $cur.Value = $row.Value }
+                }
+            }
+        }
+
+        foreach ($d in ($Net.Components.Keys | Sort-Object)) {
+            if (-not $bomByDes.ContainsKey($d)) { continue }   # 位号差集归 R001
+            $b = $bomByDes[$d]
+            $n = $Net.Components[$d]
+
+            # 封装：BOM Footprint vs 网表 Footprint（R0603 与 0603 归一化后视为相同）
+            $bFp = Normalize-CompareValue $b.Footprint 'footprint'
+            $nFp = Normalize-CompareValue $n.Footprint 'footprint'
+            if ($bFp -and $nFp -and $bFp -ne $nFp) {
+                Add-Finding $Findings 'R002' '警告' 'BOM 与网表封装不一致' $d `
+                    "位号 $d 的封装在 BOM 中为「$($b.Footprint)」，在网表元件块中为「$($n.Footprint)」，两者不一致，可能导致 PCB 封装与采购规格对不上。" `
+                    '在 EDA 中核对该元件的封装属性，统一后重新导出 BOM 与网表再复检。'
+            }
+
+            # 立创料号：BOM Supplier Part vs 网表 Supplier Part
+            $bSupp = Normalize-CompareValue $b.SupplierPart
+            $nSupp = Normalize-CompareValue $n.SupplierPart
+            if ($bSupp -and $nSupp -and $bSupp -ne $nSupp) {
+                Add-Finding $Findings 'R002' '警告' 'BOM 与网表立创料号不一致' $d `
+                    "位号 $d 的立创料号在 BOM 中为「$($b.SupplierPart)」，在网表中为「$($n.SupplierPart)」，请确认是否为同一器件/同一版本。" `
+                    '核对 EDA 元件的 Supplier Part（立创料号），统一后重新导出两份文件。'
+            }
+
+            # 厂商料号：BOM Manufacturer Part vs 网表 Manufacturer Part
+            $bMfr = Normalize-CompareValue $b.ManufacturerPart
+            $nMfr = Normalize-CompareValue $n.ManufacturerPart
+            if ($bMfr -and $nMfr -and $bMfr -ne $nMfr) {
+                Add-Finding $Findings 'R002' '警告' 'BOM 与网表厂商料号不一致' $d `
+                    "位号 $d 的厂商料号在 BOM 中为「$($b.ManufacturerPart)」，在网表中为「$($n.ManufacturerPart)」。" `
+                    '核对元件 Manufacturer Part（MPN），统一后重新导出。'
+            }
+
+            # 数值/型号：BOM Value vs 网表 Value（归一化去空白/大小写；1kΩ 与 1KΩ 视为相同）
+            $bVal = Normalize-CompareValue $b.Value
+            $nVal = Normalize-CompareValue $n.Value
+            if ($bVal -and $nVal -and $bVal -ne $nVal) {
+                Add-Finding $Findings 'R002' '提示' 'BOM 与网表数值/型号不一致' $d `
+                    "位号 $d 的数值在 BOM 中为「$($b.Value)」，在网表中为「$($n.Value)」，请确认参数是否一致。" `
+                    '核对元件 Value/Comment 与网表 Value，统一后重新导出。'
+            }
+        }
+    }
+
     # ---- R003 悬空引脚 / 未连接网络 -------------------------------------
     # 4.4 DRC CHECKFLOATPIN（真机已验证规则名）
     if ($Drc.Exists) {
@@ -649,7 +738,7 @@ function Render-Markdown {
     [void]$sb.AppendLine('## 四、规则覆盖与边界')
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine('- **R001 位号重复 / 未标注**：BOM 内部重复、BOM 占位符 R?/C?、BOM 与网表位号不一致。')
-    [void]$sb.AppendLine('- **R002 BOM 字段缺失**：缺封装、缺立创/厂商料号、缺数值描述。')
+    [void]$sb.AppendLine('- **R002 BOM 字段缺失 / 跨文件不一致**：BOM 行缺封装、缺立创/厂商料号、缺数值；同一位号在 BOM 与网表中的封装、立创/厂商料号、数值不一致（封装按 R0603=0603 归一化比对）。')
     [void]$sb.AppendLine('- **R003 悬空引脚 / 未连接网络**：DRC `CHECKFLOATPIN` 明细 + 网表连接块交叉核对。')
     [void]$sb.AppendLine('- 本工具是面向学生/新手的「中文解读与跨文件一致性」层，不替代 EDA 自带 DRC/ERC，也不做板厂工艺级 DFM。')
     [void]$sb.AppendLine('- 报告由脚本基于归档证据离线生成；证据文件更新后重跑即可刷新报告。')
