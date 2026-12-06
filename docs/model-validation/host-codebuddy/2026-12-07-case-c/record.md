@@ -5,7 +5,7 @@
 ## 1. 作品与环境
 
 - 作品仓库：`github.com/Benben-111X/eda-project-health-check`
-- 作品版本（commit）：【待填，在仓库根执行 `git rev-parse HEAD` 后替换；本次 AC-08 技能与文档尚未 commit，验证时工作区含未提交改动，提交后以最终 commit 为准】
+- 作品版本（commit）：`d390961`（完整哈希 `d390961c3a8d4a91e6e7923e26dd80`，`feat(ac08): CodeBuddy Hy4 flash 宿主形态三案例实测通过并留存可复现证据`，已 push origin/main；验证时工作区含未提交改动，证据与本记录随该次提交入库）
 - 验证日期：2026-12-07
 - 操作系统：Microsoft Windows 11 家庭版 中文版（`Win32_OperatingSystem.Caption` 实测）
 - PowerShell 版本：Windows PowerShell 5.1.26100.9818（`$PSVersionTable.PSVersion` 实测）
