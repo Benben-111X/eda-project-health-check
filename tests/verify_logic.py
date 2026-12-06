@@ -84,10 +84,8 @@ def parse_net(text):
         comps[d] = dict(fp=f.get('Footprint',''), part=f.get('PartType',''),
                         name=f.get('Name',''), supp=f.get('SupplierPart',''),
                         mfr=f.get('ManufacturerPart',''), val=f.get('Value',''))
-    if comps:
-        return comps, nets
-
-    # 兜底：官方简化 Protel2 圆括号 ( ... ) 块（同行 DESIGNATOR 元件块 / 网络连接块）
+    # 圆括号 ( ... ) 块无条件解析：真机 Protel2 会同时导出 [ ] 元件属性段与 ( ) 网络连接块
+    # （Day12 修复后实测共存），不能在已有 [ ] 元件段时直接 return 漏掉网络块。
     depth, start = 0, -1
     blocks = []
     for i, ch in enumerate(text):
@@ -102,8 +100,10 @@ def parse_net(text):
         m = re.search(r'(?im)^\s*DESIGNATOR\s+([A-Za-z]{1,4}\d{1,5})\s*$', b)
         if m:
             d = m.group(1).upper()
-            fp = re.search(r'(?im)^\s*FOOTPRINT\s+(.+?)\s*$', b)
-            comps[d] = dict(fp=fp.group(1).strip() if fp else '')
+            # [ ] 主路径已解析到的位号保留更完整字段，仅补充缺失位号
+            if d not in comps:
+                fp = re.search(r'(?im)^\s*FOOTPRINT\s+(.+?)\s*$', b)
+                comps[d] = dict(fp=fp.group(1).strip() if fp else '')
             continue
         ls = [x.strip() for x in b.splitlines() if x.strip()]
         if ls:
@@ -113,7 +113,7 @@ def parse_net(text):
                 if pm: pins.append(pm.group(1).upper()+'.'+pm.group(2))
             if pins:
                 nets.setdefault(ls[0], []).extend(pins)
-    # 兜底：无 DESIGNATOR 元件块时，从连接块引脚反推元件集合
+    # 无 DESIGNATOR 元件块时，从连接块引脚反推元件集合
     if not comps and nets:
         for pins in nets.values():
             for p in pins:
@@ -370,6 +370,26 @@ SQUARE_DRC = {"ok":True,"value":{"passed":False,"violations":[
                  {"designator":"R2","name":"2"},{"designator":"R2","name":"1"},
                  {"designator":"C1","name":"1"},{"designator":"C1","name":"2"}]}]}}
 
+# Day12 修复后真机形态：[ ] 元件属性段与 ( ) 网络连接块共存（导线环短接，3 个网络）。
+# 复刻 examples/day12-fixed/Netlist.net 尾部，用于回归“共存形态不得漏解析网络块、不得误报整元件未接入”。
+FIXED_NET = SQUARE_NET + """(
+$1N4
+R1-2 FRC0603F1001TS-2 Passive
+R1-1 FRC0603F1001TS-1 Passive
+)
+(
+$1N6
+R2-2 FRC0603F1002TS-2 Passive
+R2-1 FRC0603F1002TS-1 Passive
+)
+(
+$1N5
+C1-1 FCC0603B104K500CT-1 Passive
+C1-2 FCC0603B104K500CT-2 Passive
+)
+"""
+FIXED_DRC = {"ok":True,"value":{"passed":True,"violations":[]}}
+
 def check(name, bom, net, drc, expect_substrings, forbid=()):
     br,bd,bu = parse_bom(bom)
     nc,nn = parse_net(net)
@@ -425,6 +445,30 @@ if "R003|警告|悬空" not in sq_joined:
     print("  ❌ 缺少 DRC 悬空警告"); allok=False
 if "整元件未接入网络" in sq_joined:
     print("  ❌ DRC 已报悬空的元件不应重复提示整元件未接入"); allok=False
+print("  RESULT:", "PASS" if allok else "FAIL")
+
+# Day12 修复后共存形态：[ ] 元件段 + ( ) 连接块，DRC 0 违规。
+# 必须同时解析出 3 个元件与 3 个网络，且不得误报“整元件未接入网络”。
+print("\n=== 真机共存样例（元件段+连接块，修复后） ===")
+fx_br, fx_bd, fx_bu = parse_bom(SQUARE_BOM)
+fx_nc, fx_nn = parse_net(FIXED_NET)
+fx_dv = parse_drc(FIXED_DRC)
+print("  网表元件:", sorted(fx_nc.keys()), "网络:", len(fx_nn), sorted(fx_nn.keys()))
+fx_findings = run_rules(fx_br, fx_bd, fx_bu, fx_nc, fx_nn, fx_dv)
+for f in fx_findings: print("  ", f)
+fx_joined = '\n'.join(f"{a}|{b}|{c}" for a,b,c in fx_findings)
+if set(fx_nc.keys()) != {'R1','R2','C1'}:
+    print("  ❌ 共存形态元件位号解析错误"); allok=False
+if len(fx_nn) != 3:
+    print("  ❌ 共存形态应解析出 3 个网络连接块，实际", len(fx_nn)); allok=False
+if fx_nn.get('$1N4') != ['R1.2','R1.1']:
+    print("  ❌ $1N4 引脚解析错误:", fx_nn.get('$1N4')); allok=False
+if fx_nc.get('R1',{}).get('fp') != 'R0603' or fx_nc.get('R1',{}).get('supp') != 'C2907002':
+    print("  ❌ 共存形态 [ ] 段字段被连接块覆盖/丢失"); allok=False
+if "整元件未接入网络" in fx_joined:
+    print("  ❌ 已进网络的元件不应误报整元件未接入"); allok=False
+if "R003" in fx_joined:
+    print("  ❌ 修复后 DRC 0 违规且全部进网，不应出现任何 R003"); allok=False
 print("  RESULT:", "PASS" if allok else "FAIL")
 
 print("\n==== 总结果:", "ALL PASS" if allok else "HAS FAILURE", "====")

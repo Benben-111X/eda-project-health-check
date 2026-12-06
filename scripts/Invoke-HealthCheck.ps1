@@ -287,31 +287,30 @@ function Parse-Netlist {
         }
     }
 
-    # 主路径命中：真机元件属性段格式（元件段 [ ]，本格式通常不含网络连接块；无连线工程网络数为 0 属正常）
-    if ($components.Count -gt 0) {
-        $result.BlockFormat = 'component-block'
-    }
-    else {
-        # 兜底路径：官方英文文档简化 Protel2 形态——圆括号 ( ... ) 块，元件块同行 DESIGNATOR 或网络连接块
-        $blocks = New-Object System.Collections.Generic.List[string]
-        $depth = 0; $start = -1
-        for ($i = 0; $i -lt $text.Length; $i++) {
-            $ch = $text[$i]
-            if ($ch -eq '(') { if ($depth -eq 0) { $start = $i }; $depth++ }
-            elseif ($ch -eq ')') {
-                $depth--
-                if ($depth -eq 0 -and $start -ge 0) {
-                    $blocks.Add($text.Substring($start + 1, $i - $start - 1))
-                    $start = -1
-                }
+    # 圆括号 ( ... ) 块解析：真机嘉立创专业版 Protel2 导出会同时包含 [ ] 元件属性段与 ( ) 网络连接块
+    # （Day12 修复后实测：3 个 [ ] 段 + 3 个 ( ) 短接网络块共存），因此这里必须无条件执行，
+    # 不能放在 “没有 [ ] 段才走” 的 else 分支里，否则共存形态下网络块被漏解析、R003 误报整元件未接入。
+    $blocks = New-Object System.Collections.Generic.List[string]
+    $depth = 0; $start = -1
+    for ($i = 0; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($ch -eq '(') { if ($depth -eq 0) { $start = $i }; $depth++ }
+        elseif ($ch -eq ')') {
+            $depth--
+            if ($depth -eq 0 -and $start -ge 0) {
+                $blocks.Add($text.Substring($start + 1, $i - $start - 1))
+                $start = -1
             }
         }
+    }
 
-        foreach ($b in $blocks) {
-            # 元件块：含 DESIGNATOR 字段（同行 “DESIGNATOR R1” 形态，大小写不敏感）
-            $mDes = [regex]::Match($b, '(?im)^\s*DESIGNATOR\s+([A-Za-z]{1,4}\d{1,5})\s*$')
-            if ($mDes.Success) {
-                $des = $mDes.Groups[1].Value.ToUpper()
+    foreach ($b in $blocks) {
+        # 元件块：含 DESIGNATOR 字段（同行 “DESIGNATOR R1” 形态，大小写不敏感）。
+        # 仅当 [ ] 主路径未解析到该位号时才补充，避免覆盖 [ ] 段里更完整的封装/料号/数值。
+        $mDes = [regex]::Match($b, '(?im)^\s*DESIGNATOR\s+([A-Za-z]{1,4}\d{1,5})\s*$')
+        if ($mDes.Success) {
+            $des = $mDes.Groups[1].Value.ToUpper()
+            if (-not $components.ContainsKey($des)) {
                 $fp = [regex]::Match($b, '(?im)^\s*FOOTPRINT\s+(.+?)\s*$')
                 $part = [regex]::Match($b, '(?im)^\s*PARTTYPE\s+(.+?)\s*$')
                 $name = [regex]::Match($b, '(?im)^\s*NAME\s+(.+?)\s*$')
@@ -325,47 +324,50 @@ function Parse-Netlist {
                     ManufacturerPart  = ''
                     Value             = ''
                 }
-                continue
             }
-
-            # 网络连接块：首行是网络名，其余行是 “位号-引脚 器件-引脚类型”
-            $lines = $b -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
-            if ($lines.Count -ge 1) {
-                $netName = $lines[0]
-                $pins = New-Object System.Collections.Generic.List[string]
-                foreach ($ln in $lines[1..($lines.Count - 1)]) {
-                    $pm = [regex]::Match($ln, '([A-Za-z]{1,4}\d{1,5})\s*-\s*([A-Za-z0-9]+)')
-                    if ($pm.Success) { $pins.Add(($pm.Groups[1].Value.ToUpper() + '.' + $pm.Groups[2].Value)) }
-                }
-                if ($pins.Count -gt 0) {
-                    if (-not $nets.ContainsKey($netName)) { $nets[$netName] = New-Object System.Collections.Generic.List[string] }
-                    foreach ($p in $pins) { $nets[$netName].Add($p) }
-                }
-            }
+            continue
         }
 
-        # 若网表只有连接块（无 DESIGNATOR 元件属性块，例如官方英文文档的简化 Protel2 形态），
-        # 则从所有网络引脚的位号反推元件集合，保证 BOM↔网表交叉核对仍可进行。
-        if ($components.Count -eq 0 -and $nets.Count -gt 0) {
-            foreach ($netName in $nets.Keys) {
-                foreach ($pin in $nets[$netName]) {
-                    $d = ($pin -split '\.', 2)[0]
-                    if ($d -and -not $components.ContainsKey($d)) {
-                        $components[$d] = [pscustomobject]@{
-                            Designator        = $d
-                            Footprint         = ''
-                            PartType          = ''
-                            Name              = ''
-                            SupplierPart      = ''
-                            ManufacturerPart  = ''
-                            Value             = ''
-                        }
+        # 网络连接块：首行是网络名，其余行是 “位号-引脚 器件-引脚类型”
+        $lines = $b -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' }
+        if ($lines.Count -ge 1) {
+            $netName = $lines[0]
+            $pins = New-Object System.Collections.Generic.List[string]
+            foreach ($ln in $lines[1..($lines.Count - 1)]) {
+                $pm = [regex]::Match($ln, '([A-Za-z]{1,4}\d{1,5})\s*-\s*([A-Za-z0-9]+)')
+                if ($pm.Success) { $pins.Add(($pm.Groups[1].Value.ToUpper() + '.' + $pm.Groups[2].Value)) }
+            }
+            if ($pins.Count -gt 0) {
+                if (-not $nets.ContainsKey($netName)) { $nets[$netName] = New-Object System.Collections.Generic.List[string] }
+                foreach ($p in $pins) { $nets[$netName].Add($p) }
+            }
+        }
+    }
+
+    # 若网表只有连接块（无 DESIGNATOR 元件属性块，例如官方英文文档的简化 Protel2 形态），
+    # 则从所有网络引脚的位号反推元件集合，保证 BOM↔网表交叉核对仍可进行。
+    if ($components.Count -eq 0 -and $nets.Count -gt 0) {
+        foreach ($netName in $nets.Keys) {
+            foreach ($pin in $nets[$netName]) {
+                $d = ($pin -split '\.', 2)[0]
+                if ($d -and -not $components.ContainsKey($d)) {
+                    $components[$d] = [pscustomobject]@{
+                        Designator        = $d
+                        Footprint         = ''
+                        PartType          = ''
+                        Name              = ''
+                        SupplierPart      = ''
+                        ManufacturerPart  = ''
+                        Value             = ''
                     }
                 }
             }
         }
-        if ($components.Count -gt 0 -or $nets.Count -gt 0) { $result.BlockFormat = 'net-block' }
     }
+
+    # 块格式标记：两种形态共存时优先记 component-block（元件段信息更全），仅连接块记 net-block
+    if ($components.Count -gt 0) { $result.BlockFormat = 'component-block' }
+    elseif ($nets.Count -gt 0) { $result.BlockFormat = 'net-block' }
 
     $result.Components = $components
     $result.Nets = $nets

@@ -1,0 +1,69 @@
+{
+    "generatedAt":  "2026-12-06 11:21:57",
+    "input":  {
+                  "bom":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day12-fixed\\BOM.csv",
+                  "netlist":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day12-fixed\\Netlist.net",
+                  "drc":  "C:\\eda-project-health-check\\eda-project-health-check\\docs\\run-logs\\2026-12-06-105132-export-drc.json"
+              },
+    "summary":  {
+                    "severe":  0,
+                    "warning":  0,
+                    "tip":  3,
+                    "total":  3
+                },
+    "bom":  {
+                "rows":  3,
+                "designators":  [
+                                    "C1",
+                                    "R1",
+                                    "R2"
+                                ],
+                "unlabeled":  [
+
+                              ]
+            },
+    "netlist":  {
+                    "components":  3,
+                    "nets":  0,
+                    "componentDesignators":  [
+                                                 "R2",
+                                                 "R1",
+                                                 "C1"
+                                             ]
+                },
+    "drc":  {
+                "violationCount":  0,
+                "violations":  [
+
+                               ]
+            },
+    "findings":  [
+                     {
+                         "rule":  "R003",
+                         "category":  "电气连接",
+                         "level":  "提示",
+                         "title":  "网表中该元件没有任何引脚接入网络",
+                         "location":  "C1",
+                         "detail":  "元件 C1（100nF / FCC0603B104K500CT）出现在网表元件块，但没有任何引脚出现在网络连接块中，可能整颗元件未连线。",
+                         "suggestion":  "在原理图中检查该元件是否漏接；若为有意预留，可忽略本提示。"
+                     },
+                     {
+                         "rule":  "R003",
+                         "category":  "电气连接",
+                         "level":  "提示",
+                         "title":  "网表中该元件没有任何引脚接入网络",
+                         "location":  "R1",
+                         "detail":  "元件 R1（1kΩ / FRC0603F1001TS）出现在网表元件块，但没有任何引脚出现在网络连接块中，可能整颗元件未连线。",
+                         "suggestion":  "在原理图中检查该元件是否漏接；若为有意预留，可忽略本提示。"
+                     },
+                     {
+                         "rule":  "R003",
+                         "category":  "电气连接",
+                         "level":  "提示",
+                         "title":  "网表中该元件没有任何引脚接入网络",
+                         "location":  "R2",
+                         "detail":  "元件 R2（10kΩ / FRC0603F1002TS）出现在网表元件块，但没有任何引脚出现在网络连接块中，可能整颗元件未连线。",
+                         "suggestion":  "在原理图中检查该元件是否漏接；若为有意预留，可忽略本提示。"
+                     }
+                 ]
+}

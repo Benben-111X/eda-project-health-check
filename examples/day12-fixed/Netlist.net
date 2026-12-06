@@ -1,0 +1,222 @@
+PROTEL NETLIST 2.0
+[
+DESIGNATOR
+R1
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1001TS
+DESCRIPTION
+电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+FRC0603F1001TS
+PCB Layer
+Default
+Symbol
+FRC0603F1001TS
+Designator
+R1
+Unique ID
+gge1
+Name
+1kΩ
+Reuse Block
+
+Group ID
+
+Channel ID
+
+LCSC Part Name
+1kΩ ±1% 100mW 厚膜电阻
+Supplier Part
+C2907002
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1001TS
+Supplier Footprint
+0603
+JLCPCB Part Class
+Extended Part
+Datasheet
+https://item.szlcsc.com/datasheet/FRC0603F1001TS/3180515.html
+Supplier
+LCSC
+3D Model Title
+R0603
+Type
+厚膜电阻
+Value
+1kΩ
+Tolerance
+±1%
+Power(Watts)
+100mW
+Voltage-Supply(Max)
+75V
+Temperature Coefficient
+±100ppm/℃
+Operating Temperature
+-55℃~+155℃
+Description
+电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+
+*
+]
+[
+DESIGNATOR
+R2
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1002TS
+DESCRIPTION
+电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+FRC0603F1002TS
+PCB Layer
+Default
+Symbol
+FRC0603F1002TS
+Designator
+R2
+Unique ID
+gge2
+Name
+10kΩ
+Reuse Block
+
+Group ID
+
+Channel ID
+
+LCSC Part Name
+10kΩ ±1% 100mW 厚膜电阻
+Supplier Part
+C2906982
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1002TS
+Supplier Footprint
+0603
+JLCPCB Part Class
+Extended Part
+Datasheet
+https://item.szlcsc.com/datasheet/FRC0603F1002TS/3180495.html
+Supplier
+LCSC
+3D Model Title
+R0603
+Type
+厚膜电阻
+Value
+10kΩ
+Tolerance
+±1%
+Power(Watts)
+100mW
+Voltage-Supply(Max)
+75V
+Temperature Coefficient
+±100ppm/℃
+Operating Temperature
+-55℃~+155℃
+Description
+电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+
+*
+]
+[
+DESIGNATOR
+C1
+FOOTPRINT
+C0603
+PARTTYPE
+FCC0603B104K500CT
+DESCRIPTION
+容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+FCC0603B104K500CT
+PCB Layer
+Default
+Symbol
+FCC0603B104K500CT
+Designator
+C1
+Unique ID
+gge3
+Name
+100nF
+Reuse Block
+
+Group ID
+
+Channel ID
+
+LCSC Part Name
+100nF ±10% 50V
+Supplier Part
+C5137636
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FCC0603B104K500CT
+Supplier Footprint
+0603
+JLCPCB Part Class
+Extended Part
+Datasheet
+https://item.szlcsc.com/datasheet/FCC0603B104K500CT/5747088.html
+Supplier
+LCSC
+3D Model Title
+C0603_L1.6-W0.8-H0.8
+Value
+100nF
+Tolerance
+±10%
+Voltage Rating
+50V
+Temperature Coefficient
+X7R
+Operating Temperature
+-55℃~+125℃
+Description
+容值:100nF;精度:±10%;额定电压:50V;温度系数:X7R;
+
+*
+]
+(
+$1N4 
+R1-2 FRC0603F1001TS-2 Passive 
+R1-1 FRC0603F1001TS-1 Passive 
+)
+(
+$1N6 
+R2-2 FRC0603F1002TS-2 Passive 
+R2-1 FRC0603F1002TS-1 Passive 
+)
+(
+$1N5 
+C1-1 FCC0603B104K500CT-1 Passive 
+C1-2 FCC0603B104K500CT-2 Passive 
+)

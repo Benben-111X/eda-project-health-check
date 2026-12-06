@@ -1,0 +1,43 @@
+{
+    "generatedAt":  "2026-12-06 11:32:05",
+    "input":  {
+                  "bom":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day12-fixed\\BOM.csv",
+                  "netlist":  "C:\\eda-project-health-check\\eda-project-health-check\\examples\\day12-fixed\\Netlist.net",
+                  "drc":  "C:\\eda-project-health-check\\eda-project-health-check\\docs\\run-logs\\2026-12-06-105132-export-drc.json"
+              },
+    "summary":  {
+                    "severe":  0,
+                    "warning":  0,
+                    "tip":  0,
+                    "total":  0
+                },
+    "bom":  {
+                "rows":  3,
+                "designators":  [
+                                    "C1",
+                                    "R1",
+                                    "R2"
+                                ],
+                "unlabeled":  [
+
+                              ]
+            },
+    "netlist":  {
+                    "components":  3,
+                    "nets":  3,
+                    "componentDesignators":  [
+                                                 "R2",
+                                                 "R1",
+                                                 "C1"
+                                             ]
+                },
+    "drc":  {
+                "violationCount":  0,
+                "violations":  [
+
+                               ]
+            },
+    "findings":  [
+
+                 ]
+}

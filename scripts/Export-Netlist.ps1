@@ -9,7 +9,7 @@
       3. await f.text() 读回网表文本，并用 sys_FileSystem.saveFileToFileSystem 落盘到 EDA 工程目录；
       4. 把 CLI 完整 JSON 返回保存到 docs/run-logs/<时间戳>-export-netlist.json；
       5. 把 .net 文件复制到 examples/day5-minimal-loop/Netlist.net；
-      6. 打印文件名、大小、网络块数量与尾部预览。
+      6. 打印文件名、大小、顶层网络连接块数、元件属性段数与尾部预览（Day12 修正：不再把属性值内括号误计为网络块）。
 
     前置：EDA 专业版已打开工程（含原理图），`lceda-pro doctor` 为 connected:true。
 
@@ -69,8 +69,18 @@ if(!f){return {ok:false,reason:'getNetlistFile 返回 undefined（原理图数�
 const txt=await f.text();
 const savePath=dir+'/'+f.name;
 const saved=await eda.sys_FileSystem.saveFileToFileSystem(savePath,new Blob([txt],{type:'text/plain'}),undefined,true);
-const blocks=(txt.match(/\(/g)||[]).length;
-return {dir:dir,pageUuid:pageUuid,name:f.name,size:f.size,saved:saved,netBlocks:blocks,preview:txt.slice(-600)};
+/* 统计 Protel2 两种形态：[ ] 元件属性段 与 顶层 ( ) 网络连接块。本 JS 经 PS5.1 以 --code 裸传，严禁英文双引号；且脚本会把换行压成空格，双斜杠行注释会吞掉其后全部代码（含 return），故此处只能用块注释。方括号段内圆括号是属性值（如 FOJAN(富捷)），不计网络块。 */
+let netBlocks=0,parDepth=0,sqDepth=0;
+for(let i=0;i<txt.length;i++){const c=txt[i];
+  if(c==='['){sqDepth++;continue;}
+  if(c===']'){if(sqDepth>0){sqDepth--;}continue;}
+  if(sqDepth>0){continue;}
+  if(c==='('){parDepth++;if(parDepth===1){netBlocks++;}}
+  else if(c===')'){if(parDepth>0){parDepth--;}}
+}
+/* 元件属性段数（按 [ 计） */
+const compBlocks=(txt.match(/\[/g)||[]).length;
+return {dir:dir,pageUuid:pageUuid,name:f.name,size:f.size,saved:saved,netBlocks:netBlocks,compBlocks:compBlocks,preview:txt.slice(-600)};
 '@
 $js = $js -replace 'WAIT_MS', "$WaitMs"
 $js = $js -replace 'NET_NAME', ("'" + $NetlistName + "'")
@@ -105,6 +115,10 @@ if (-not $envelope.ok) {
 }
 
 $v = $envelope.value
+if ($null -eq $v) {
+    Write-Error "invoke 成功但 value 为空：JS 可能没有 return（常见原因：压成单行后 // 注释吞掉了 return）。原始返回：`n$raw"
+    exit 1
+}
 if ($v.ok -eq $false) {
     Write-Error "EDA 侧网表导出失败：$($v.reason)"
     exit 1
@@ -132,13 +146,17 @@ if ($v.saved -eq $true -and $v.dir -and $v.name) {
     }
 } else {
     Write-Warning "EDA 未报告 saved=true，跳过复制。返回 value：$($v | ConvertTo-Json -Compress)"
+    exit 1
 }
 
 # ---------- 6. 摘要 ----------
 Write-Host ""
 Write-Host "===== 网表导出完成 =====" -ForegroundColor Green
 Write-Host "EDA 目录 : $($v.dir)"
-Write-Host "文件名   : $($v.name)  大小: $($v.size)  saved: $($v.saved)  网络块数: $($v.netBlocks)"
+Write-Host "文件名   : $($v.name)  大小: $($v.size)  saved: $($v.saved)  网络连接块: $($v.netBlocks)  元件属性段: $($v.compBlocks)"
+if ([int]$v.netBlocks -eq 0 -and [int]$v.compBlocks -gt 0) {
+    Write-Host "提示     : 未发现 ( ) 网络连接块，但有 $($v.compBlocks) 个 [ ] 元件属性段——这是未连线工程的正常 Protel2 形态，连通性以 DRC 悬空引脚为准。" -ForegroundColor Yellow
+}
 if ($v.preview) {
     Write-Host "网表尾部预览（最后 600 字符）："
     Write-Host $v.preview

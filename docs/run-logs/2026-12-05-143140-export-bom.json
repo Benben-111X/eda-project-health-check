@@ -1,0 +1,2 @@
+
+{"ok":true,"value":{"dir":"C:/Users/王瑾瑞/Documents/LCEDA-Pro/projects","pageUuid":"cf8777a35489ec5e","name":"BOM.csv","size":584,"saved":true,"preview":"No.\tQuantity\tComment\tDesignator\tFootprint\tValue\tManufacturer Part\tManufacturer\tSupplier Part\tSupplier\n1\t1\t100nF\tC1\tC0603\t100nF\tFCC0603B104K500CT\tFOJAN(富捷)\tC5137636\tLCSC\n2\t1\t1kΩ\tR1\tR0603\t1kΩ\tFRC0603F1001TS\tFOJAN(富捷)\tC2907002\tLCSC\n3\t1\t10kΩ\tR2\tR0603\t10kΩ\tFRC0603F1002TS\tFOJAN(富捷)\tC2906982\tLCSC\n"},"logs":[],"durationMs":3831}
