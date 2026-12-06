@@ -1,0 +1,21 @@
+{
+  "caseId": "case-a-floating-net",
+  "title": "案例 A：DRC 悬空引脚（真机 day12-defect 等价夹具）",
+  "description": "R1/R2/C1 三个元件已在 BOM 与网表中齐全且字段一致，但原理图引脚未连接，DRC CHECKFLOATPIN 报告 6 个悬空引脚。预期仅命中 R003 警告，无 R001/R002 误报。",
+  "input": {
+    "bom": "BOM.csv",
+    "netlist": "Netlist.net",
+    "drc": "drc.json"
+  },
+  "expectedSummary": { "severe": 0, "warning": 1, "tip": 0, "total": 1 },
+  "expectedExitCode": 1,
+  "mustContain": [
+    { "rule": "R003", "level": "警告", "locationContains": "R1.1" },
+    { "rule": "R003", "level": "警告", "locationContains": "C1.2" },
+    { "rule": "R003", "level": "警告", "titleContains": "悬空引脚" }
+  ],
+  "forbid": [
+    { "rule": "R001" },
+    { "rule": "R002" }
+  ]
+}

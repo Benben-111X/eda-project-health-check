@@ -204,3 +204,23 @@
   - PS 真机一致共存样例（正式位号 BOM + `FIXED_NET` 三 `[ ]` 段+三 `( )` 块 + 0 违规 DRC）：报告「网表元件 3 个、网络 3 个」，摘要 0/0/0/0、退出码 0，证明新规则对真机一致数据不误报。
   - `Compare-Reports.ps1` AST `SYNTAX_OK`；三组构造场景：修复闭环（消失 1，exit 0）、回归（新增 1，exit 1）、无变化（仍存在 1，exit 0）；缺文件 exit 2；Markdown diff 报告表格与三类明细渲染正常。
 - **待用户本机执行**：IWR 覆盖 `Invoke-HealthCheck.ps1`（新 47559 B）、`tests/verify_logic.py`（新 20960 B）、`scripts/README.md`，新增 `scripts/Compare-Reports.ps1`，覆盖 `docs/DEVLOG.md`；先重跑 `day12-fixed` 体检确认仍 0/0/0/0（新规则不误报），再用 Compare-Reports 对比 182658→113205 出真机 diff，最后 `git add -A` 提交推送（提交信息由助手拟）。
+
+### Day13（2026-12-06）：≥3 个可运行测试案例 + 一键回归 Run-Tests.ps1
+
+- **背景**：赛事硬要求「GitHub 公开仓库 + 中文 README + 目标验收表 + ≥3 个可运行测试案例（README 写安装步骤、运行命令、各案例预期结果）」。Day11–12 已完成体检器与报告 diff，Day13 补齐可复现的自动化测试夹具与一键回归，把「人工跑真机」升级为「一条命令回归」。
+- **新增 `test-fixtures/` 三案例（每案例 BOM.csv / Netlist.net / drc.json / expected.json）**：
+  1. `case-a-floating-net`：按 Day12 真机 `examples/day12-defect`（修复前 0/1/0/1、R003 六引脚 R1.1/R1.2/R2.1/R2.2/C1.1/C1.2）结构与字段合成的等价夹具——三元件 BOM/网表齐全且字段一致，网表仅 `[ ]` 元件段无连接块，DRC `CHECKFLOATPIN` 报 6 悬空引脚。预期 `0/1/0/1`、退出码 1，仅 R003 警告，禁止 R001/R002。
+  2. `case-b-duplicate-designator`：BOM 中 R1 跨两行重复（R001 严重）、`C?` 未标注（警告）、R3 仅 BOM 有（警告）；网表连接块含 C1/R2 但 BOM 无（两条警告）；DRC 0 违规。预期 `1/4/0/5`、退出码 2，命中 R001 严重 1 + 警告 4，禁止 R002/R003。
+  3. `case-c-bom-missing-fields`：R2 行缺封装、缺立创/厂商料号、缺数值（R002 警告×2 + 提示×1），网表 R2 字段齐全且有 `( )` 连接块、DRC 干净。预期 `0/2/1/3`、退出码 1，禁止 R001/R003 与跨文件「不一致」。
+- **新增 `tests/Run-Tests.ps1`（纯 PS5.1 零依赖，UTF-8 BOM）**：
+  - 扫描 `test-fixtures/*/expected.json`，对每案例用 `Start-Process` 起子进程跑 `scripts/Invoke-HealthCheck.ps1`，显式 `-Bom/-Netlist/-Drc` 锁定夹具三件套（关键：不用 `-InputDir`，否则体检器会回退读 `docs/run-logs` 最新真机 DRC 造成串扰），`-OutDir` 指向案例 `.run/`（不用 `-NoWrite`，否则无 JSON 可读），跑完取该目录最新 `health-report-*.json`。
+  - 四维断言：退出码（严重=2/仅警告=1/全过=0）、`summary` 四项精确相等、`mustContain`（rule/level 精确，location/title 子串、大小写不敏感）、`forbid`（rule 精确，可限定 titleContains）。控制台打印每案例实际摘要与 findings，彩色 PASS/FAIL 汇总；全过 exit 0、任一失败 exit 1、参数/环境错误 exit 2；支持 `-Case <目录名>` 单跑、`-Clean` 跑完删 `.run`。
+  - 跨平台：Windows 子进程用 `powershell.exe`（用户本机 PS5.1 目标环境），非 Windows（VM 开发自检 pwsh）用 `$PSHOME/pwsh` 自身，同一脚本两端可跑。
+- **VM 验证（pwsh 7.4.6，环境重置后重新下载 deb 装回）**：
+  - 两脚本 AST 均 `OK`；`pwsh -File tests/Run-Tests.ps1` 三案例全 PASS（A `0/1/0/1` exit1、B `1/4/0/5` exit2、C `0/2/1/3` exit1），汇总「通过 3 个，失败 0 个」exit 0。
+  - `-Case` 单跑 exit 0；`-Clean` 后 `.run` 删除；未知案例 exit 2。
+  - 负向自检：临时把案例 A 期望 warning 改成 99，Runner 正确判 FAIL 并 exit 1（摘要不符），还原后复跑全绿，证明断言非「假绿」。
+  - `python3 tests/verify_logic.py` 仍 ALL PASS（未改 Python 自检，PS Runner 为用户本机主回归）。
+- **踩坑记录**：① 案例 C 初版 R2 行把厂商名 `FOJAN(富捷)` 误填进「Manufacturer Part」列（Tab 数错位/手数列失误），与网表 MPN `FRC0603F1002TS` 触发 R002 跨文件厂商料号不一致，被 `forbid` 正确捕获；改用 Python 按 10 列精确构造后，MPN 留空、Manufacturer 填厂商名，仅命中行内缺失。② Linux 无 `powershell.exe`，首跑 `Start-Process` 报「No such file or directory」，故加 `$IsWindows` 分支。③ 含中文 `.ps1` 必须 UTF-8 BOM，否则 PS5.1 按 GBK 解码乱码 ParserError（已用 `printf '\xEF\xBB\xBF'` 加 BOM 并 `head -c 3` 确认 `efbb bf`）。
+- **文档同步**：`scripts/README.md` 新增「一键回归：test-fixtures 三案例（Day13）」章节（运行命令、三案例预期表、新增案例步骤）；本 DEVLOG 追加本段。
+- **待用户本机执行**：IWR 下载新增 `tests/Run-Tests.ps1` 与 `test-fixtures/` 全部 12 个文件（或解压 Day13 夹具包），在仓库根目录 `Set-ExecutionPolicy -Scope Process Bypass` 后运行 `.\tests\Run-Tests.ps1`，确认三案例全 PASS 并截图；随后 `git add -A` 提交推送（提交信息由助手拟）。

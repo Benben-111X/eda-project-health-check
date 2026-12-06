@@ -1,0 +1,22 @@
+{
+  "caseId": "case-c-bom-missing-fields",
+  "title": "案例 C：BOM 缺封装 / 料号 / 数值（R002 行内缺失）",
+  "description": "R2 行缺封装、缺立创/厂商料号、缺数值（三条 R002），但网表中 R2 字段齐全且已接入网络、DRC 干净。预期命中 R002 警告 2 条（缺封装、缺料号）+ R002 提示 1 条（缺数值），无 R001/R003，且不得因网表字段齐全而误报跨文件不一致。",
+  "input": {
+    "bom": "BOM.csv",
+    "netlist": "Netlist.net",
+    "drc": "drc.json"
+  },
+  "expectedSummary": { "severe": 0, "warning": 2, "tip": 1, "total": 3 },
+  "expectedExitCode": 1,
+  "mustContain": [
+    { "rule": "R002", "level": "警告", "locationContains": "R2", "titleContains": "缺少封装" },
+    { "rule": "R002", "level": "警告", "locationContains": "R2", "titleContains": "料号" },
+    { "rule": "R002", "level": "提示", "locationContains": "R2", "titleContains": "数值" }
+  ],
+  "forbid": [
+    { "rule": "R001" },
+    { "rule": "R003" },
+    { "rule": "R002", "titleContains": "不一致" }
+  ]
+}

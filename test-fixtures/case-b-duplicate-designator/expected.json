@@ -1,0 +1,23 @@
+{
+  "caseId": "case-b-duplicate-designator",
+  "title": "案例 B：位号重复 / 未标注 / BOM-网表位号差集",
+  "description": "BOM 中 R1 出现两行（重复位号，严重）、C? 未标注（警告）、R3 在 BOM 有但网表无（警告）；网表有 C1/R2 但 BOM 无（警告）。DRC 干净。预期命中 R001 严重 1 条、R001 警告 4 条，无 R002/R003。",
+  "input": {
+    "bom": "BOM.csv",
+    "netlist": "Netlist.net",
+    "drc": "drc.json"
+  },
+  "expectedSummary": { "severe": 1, "warning": 4, "tip": 0, "total": 5 },
+  "expectedExitCode": 2,
+  "mustContain": [
+    { "rule": "R001", "level": "严重", "locationContains": "R1", "titleContains": "重复位号" },
+    { "rule": "R001", "level": "警告", "locationContains": "C?", "titleContains": "未标注" },
+    { "rule": "R001", "level": "警告", "locationContains": "R3", "titleContains": "网表中缺失" },
+    { "rule": "R001", "level": "警告", "locationContains": "C1", "titleContains": "BOM 中缺失" },
+    { "rule": "R001", "level": "警告", "locationContains": "R2", "titleContains": "BOM 中缺失" }
+  ],
+  "forbid": [
+    { "rule": "R002" },
+    { "rule": "R003" }
+  ]
+}

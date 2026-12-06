@@ -79,8 +79,17 @@ eda-project-health-check/
 │   ├── DEVLOG.md                 # 真实开发日志（按日期追加，不事后补写）
 │   └── run-logs/                 # 每次 CLI 调用的原始返回 JSON 证据
 ├── examples/
-│   └── day5-minimal-loop/        # Day5 最小闭环产物（BOM.csv / sch.png，待从本机拷入）
-└── scripts/                      # （Day9 起）可复用导出 / 体检脚本
+│   ├── day5-minimal-loop/        # Day5 最小闭环产物（BOM.csv / sch.png / Netlist.net）
+│   ├── day12-defect/             # Day12 真机缺陷工程（修复前，R003 六引脚悬空）
+│   └── day12-fixed/               # Day12 真机修复工程（修复后，体检 0/0/0/0）
+├── test-fixtures/                # Day13 一键回归夹具（3 个故意缺陷案例 + expected.json）
+│   ├── case-a-floating-net/
+│   ├── case-b-duplicate-designator/
+│   └── case-c-bom-missing-fields/
+├── tests/
+│   ├── Run-Tests.ps1             # Day13 一键回归（纯 PS5.1，跑三案例并比对预期）
+│   └── verify_logic.py            # 开发自检（Python 等价规则，VM 侧使用）
+└── scripts/                      # 可复用导出 / 体检 / 报告 diff 脚本
 ```
 
 ## 目标验收表（比赛要求：README 含目标验收表）
@@ -92,21 +101,27 @@ eda-project-health-check/
 | AC-03 | CLI 能导出真实 BOM CSV | 导出文件非空、含立创料号与位号 | ✅ 已验证（584 字节，3 行元件） |
 | AC-04 | CLI 能导出原理图截图 PNG | 导出文件非空且画面含元件 | ✅ 已验证（41784 字节） |
 | AC-05 | 固化可复用导出脚本，一键复现 AC-03/04 | 脚本运行成功并产出文件 | ⬜ Day9 计划 |
-| AC-06 | 至少 3 个可运行测试案例（含故意缺陷工程） | 每个案例有命令、预期结果、实际结果 | ⬜ Day13–14 计划 |
-| AC-07 | 输出中文分级体检报告（含修复建议） | 对缺陷工程跑出报告并人工核对 | ⬜ Day11–12 计划 |
+| AC-06 | 至少 3 个可运行测试案例（含故意缺陷工程） | `.\tests\Run-Tests.ps1` 一键回归，三案例 PASS；每案例有 `expected.json` 预期 | ✅ 已完成（Day13，3 案例 + 一键回归） |
+| AC-07 | 输出中文分级体检报告（含修复建议） | 对缺陷工程跑出报告并人工核对 | ✅ 已验证（Day11–12，真机 day12-defect→fixed 闭环） |
 | AC-08 | 接入至少一家大模型并保留可复现记录 | 模型调用命令 / 样例 / 预期 / 实际结果存档 | ⬜ 后续阶段 |
 | AC-09 | 公开 GitHub 仓库 + 连续真实 Commit | 仓库公开、提交历史从启动阶段连续 | 🚧 建仓中 |
 | AC-10 | 完整演示视频（真实输入与可核验结果） | 视频可正常观看，含操作与结果 | ⬜ 后续阶段 |
 
-## 测试案例（≥3 个，Day13–14 补齐）
+## 测试案例（≥3 个，Day13 已补齐）
 
-> 计划：每个案例对应一个故意制造缺陷的嘉立创 EDA 工程，给出复现命令、预期体检结果与实际结果。
+> 一键回归：在仓库根目录运行 `.\tests\Run-Tests.ps1`（先 `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`）。
+> 每个案例位于 `test-fixtures\<案例>\`，含 `BOM.csv` / `Netlist.net` / `drc.json` 与 `expected.json`；
+> 脚本自动调用体检器并比对摘要、退出码与命中/禁止项，全部 PASS 退出码 `0`。详见 `scripts/README.md`「一键回归」章节。
 
-| 案例 | 缺陷设计（计划） | 预期检出 | 状态 |
+| 案例 | 缺陷设计 | 预期检出（严/警/提/合，退出码） | 状态 |
 | --- | --- | --- | --- |
-| TC-01 | 位号重复 / 缺失（如两个 R1、元件未标注） | 位号唯一性 / 缺失告警 | ⬜ 待建 |
-| TC-02 | BOM 与原理图不一致（BOM 有料、原理图无元件或封装不符） | 跨文件一致性问题 | ⬜ 待建 |
-| TC-03 | 缺封装 / 缺立创料号 / 封装与器件不匹配 | 完整性与可采购性提示 | ⬜ 待建 |
+| TC-01 `case-b-duplicate-designator` | BOM 中 R1 重复两行、`C?` 未标注、R3 仅 BOM 有；网表有 C1/R2 但 BOM 无 | R001 严重重复位号 + 未标注 + 位号差集，`1/4/0/5`，exit 2 | ✅ 已实现 |
+| TC-02 `case-a-floating-net` | 三元件 BOM/网表齐全但引脚未连接，DRC `CHECKFLOATPIN` 报 6 个悬空引脚（真机 day12-defect 等价夹具） | R003 警告悬空引脚，`0/1/0/1`，exit 1 | ✅ 已实现 |
+| TC-03 `case-c-bom-missing-fields` | R2 缺封装、缺立创/厂商料号、缺数值；网表齐全且已接入、DRC 干净 | R002 缺封装/缺料号警告 + 缺数值提示，`0/2/1/3`，exit 1 | ✅ 已实现 |
+
+> 说明：三案例为可在任意机器复现的最小合成夹具（案例 A 按 Day12 真机缺陷结构等价合成）；
+> 真机原始证据见 `examples/day12-defect/`、`examples/day12-fixed/` 与 `reports/` 历史报告。
+> 后续可继续补充「BOM↔网表封装/料号不一致」等案例（R002 跨文件比对已在 `tests/verify_logic.py` 覆盖）。
 
 ## 开发记录
 

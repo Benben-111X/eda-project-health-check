@@ -251,6 +251,54 @@ Day12 真机对照预期：修复前 `0/1/0/1`（1 条 R003 悬空）→ 修复�
 > 若修复动作改变了定位文本（例如重新标注位号），该问题会被算作「旧的消失 + 新的出现」，
 > 属正常现象，人工核对即可。
 
+## 一键回归：test-fixtures 三案例（Day13）
+
+赛事要求「≥3 个可运行测试案例」。`test-fixtures/` 下内置 3 个故意制造缺陷的最小工程，
+每个案例含 `BOM.csv` / `Netlist.net` / `drc.json` 三件套与 `expected.json` 预期断言；
+`tests/Run-Tests.ps1` 一键对每个案例调用体检器并比对结果，纯 PowerShell 5.1 零依赖，
+不需要打开嘉立创 EDA、不需要 Python/Node。
+
+### 运行命令（仓库根目录）
+
+```powershell
+# 先在当前窗口放行脚本（只影响本窗口，关闭即失效）
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+# 跑全部 3 个案例（推荐）
+.\tests\Run-Tests.ps1
+
+# 只跑某个案例（目录名）
+.\tests\Run-Tests.ps1 -Case case-a-floating-net
+
+# 跑完删除每个案例的临时报告目录 .run（默认保留，便于人工查看报告）
+.\tests\Run-Tests.ps1 -Clean
+```
+
+脚本会为每个案例在 `test-fixtures\<案例>\.run\` 生成 `health-report-*.md/.json` 与 `console.log`，
+随后读取最新 JSON，比对：① 体检器退出码；② `summary` 的严重/警告/提示/合计；
+③ `mustContain` 必须命中的规则/级别/定位/标题；④ `forbid` 不得出现的规则（可限定标题）。
+全部 PASS 退出码 `0`，任一 FAIL 退出码 `1`，参数/环境错误退出码 `2`。
+
+### 三个案例与预期结果
+
+| 案例目录 | 故意缺陷 | 预期摘要（严/警/提/合） | 退出码 | 关键命中 |
+| --- | --- | --- | --- | --- |
+| `case-a-floating-net` | 三元件 BOM/网表齐全但引脚未连接，DRC `CHECKFLOATPIN` 报 6 个悬空引脚（真机 day12-defect 等价夹具） | 0 / 1 / 0 / 1 | 1 | R003 警告「DRC 报告悬空引脚」，定位含 `R1.1`、`C1.2`；不得出现 R001/R002 |
+| `case-b-duplicate-designator` | BOM 中 R1 重复两行、`C?` 未标注、R3 仅 BOM 有；网表有 C1/R2 但 BOM 无；DRC 干净 | 1 / 4 / 0 / 5 | 2 | R001 严重「重复位号 R1」；R001 警告「未标注 C?」「BOM 有网表无 R3」「网表有 BOM 无 C1/R2」；不得出现 R002/R003 |
+| `case-c-bom-missing-fields` | R2 行缺封装、缺立创/厂商料号、缺数值；网表 R2 字段齐全且已接入网络、DRC 干净 | 0 / 2 / 1 / 3 | 1 | R002 警告「缺封装」「缺料号」、R002 提示「缺数值」（均定位 R2）；不得出现 R001/R003 与跨文件「不一致」 |
+
+> 说明：案例 A 的三件套按 Day12 真机 `examples/day12-defect`（修复前 `0/1/0/1`、R003 六引脚）
+> 的结构与字段合成，保证在任何机器上可复现；真机原始证据仍保留在 `examples/day12-defect/`
+> 与 `reports/` 的历史报告中。案例 B/C 为针对性构造的最小缺陷夹具。
+
+### 如何新增一个案例
+
+1. 复制一个案例目录为 `test-fixtures/case-d-xxx/`，放入 `BOM.csv`、`Netlist.net`、`drc.json`；
+2. 编写 `expected.json`：`input` 指向三件套文件名，`expectedSummary` 写期望计数，
+   `expectedExitCode` 写期望退出码，`mustContain` / `forbid` 写断言（`rule` 必填，
+   `level` / `locationContains` / `titleContains` 可选，子串匹配、大小写不敏感）；
+3. 运行 `.\tests\Run-Tests.ps1 -Case case-d-xxx`，PASS 后再跑全量回归。
+
 ## 常见问题
 
 - **`找不到 lceda-pro 命令`**：CLI 不在 PATH。重开 PowerShell；仍不行则重启电脑或在 EDA 安装目录确认 `lceda-pro.exe` 存在。

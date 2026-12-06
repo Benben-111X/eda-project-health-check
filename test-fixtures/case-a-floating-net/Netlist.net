@@ -1,0 +1,94 @@
+PROTEL NETLIST 2.0
+[
+DESIGNATOR
+R1
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1001TS
+DESCRIPTION
+1kΩ 1% 100mW 75V
+Component kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+FRC0603F1001TS
+PCB Layer
+Default
+Symbol
+FRC0603F1001TS
+Designator
+R1
+Unique ID
+gge1
+Name
+1kΩ
+Supplier Part
+C2907002
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1001TS
+Supplier Footprint
+0603
+Value
+1kΩ
+*
+]
+[
+DESIGNATOR
+R2
+FOOTPRINT
+R0603
+PARTTYPE
+FRC0603F1002TS
+Symbol
+FRC0603F1002TS
+Designator
+R2
+Unique ID
+gge2
+Name
+10kΩ
+Supplier Part
+C2906982
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FRC0603F1002TS
+Supplier Footprint
+0603
+Value
+10kΩ
+*
+]
+[
+DESIGNATOR
+C1
+FOOTPRINT
+C0603
+PARTTYPE
+FCC0603B104K500CT
+Symbol
+FCC0603B104K500CT
+Designator
+C1
+Unique ID
+gge3
+Name
+100nF
+Supplier Part
+C5137636
+Manufacturer
+FOJAN(富捷)
+Manufacturer Part
+FCC0603B104K500CT
+Supplier Footprint
+0603
+Value
+100nF
+*
+]

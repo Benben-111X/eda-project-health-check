@@ -1,0 +1,4 @@
+No.	Quantity	Comment	Designator	Footprint	Value	Manufacturer Part	Manufacturer	Supplier Part	Supplier
+1	1	1kΩ	R1	R0603	1kΩ	FRC0603F1001TS	FOJAN(富捷)	C2907002	LCSC
+2	1		R2				FOJAN(富捷)		
+3	1	100nF	C1	C0603	100nF	FCC0603B104K500CT	FOJAN(富捷)	C5137636	LCSC
