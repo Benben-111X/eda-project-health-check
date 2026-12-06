@@ -224,3 +224,38 @@
 - **踩坑记录**：① 案例 C 初版 R2 行把厂商名 `FOJAN(富捷)` 误填进「Manufacturer Part」列（Tab 数错位/手数列失误），与网表 MPN `FRC0603F1002TS` 触发 R002 跨文件厂商料号不一致，被 `forbid` 正确捕获；改用 Python 按 10 列精确构造后，MPN 留空、Manufacturer 填厂商名，仅命中行内缺失。② Linux 无 `powershell.exe`，首跑 `Start-Process` 报「No such file or directory」，故加 `$IsWindows` 分支。③ 含中文 `.ps1` 必须 UTF-8 BOM，否则 PS5.1 按 GBK 解码乱码 ParserError（已用 `printf '\xEF\xBB\xBF'` 加 BOM 并 `head -c 3` 确认 `efbb bf`）。
 - **文档同步**：`scripts/README.md` 新增「一键回归：test-fixtures 三案例（Day13）」章节（运行命令、三案例预期表、新增案例步骤）；本 DEVLOG 追加本段。
 - **待用户本机执行**：IWR 下载新增 `tests/Run-Tests.ps1` 与 `test-fixtures/` 全部 12 个文件（或解压 Day13 夹具包），在仓库根目录 `Set-ExecutionPolicy -Scope Process Bypass` 后运行 `.\tests\Run-Tests.ps1`，确认三案例全 PASS 并截图；随后 `git add -A` 提交推送（提交信息由助手拟）。
+
+### Day14（2026-12-06）：README 最终通读 + 本机三案例复跑 + 演示视频脚本
+
+- **README 修订（用户本机提交 `de71386`，1 file +120/-46）**：把 Day13 后的仓库状态同步到验收表与快速开始——AC-05/06/07/09 标 ✅，AC-08/10 标 ⬜；补「路径 A 离线一键回归 / 路径 B 真机体检」双路径、三案例预期表、目录结构、MIT 许可与诚实限制；统一赛事话题 `#嘉立创EDA AI生态热身赛` 与长话题 `#嘉立创EDA CLI API AI硬件开发工具生态热身赛`。
+- **本机复跑**：Windows PowerShell 5.1 仓库根 `.\tests\Run-Tests.ps1` 三案例 3/3 PASS（case-a `0/1/0/1` exit1、case-b `1/4/0/5` exit2、case-c `0/2/1/3` exit1），与 README 预期一致；随后 `git add -A`、commit `de71386`、push 到 origin/main 成功。
+- **演示视频脚本**：产出 `Day14_演示视频脚本分镜.md`（S1–S10 分镜、官网视频三要求对照、异常处理、简介模板、2.5 分钟保底裁剪版），预留 S7.5 模型解读段待 AC-08 完成后补录。
+- **支线（环境热身，非作品功能）**：用 CodeBuddy CN IDE（5.0.0，WeCom 登录，模型 Hy4 flash）安装官方 `easyeda/easyeda-cli-skill` 到 `C:\Users\王瑾瑞\.codebuddy\skills\easyeda-cli`，对本机 EDA 4.1.126 跑 `doctor` 全绿（connected:true/versionMatch:true），经 Agent 生成官网 555 呼吸灯练习工程 `555_Breathing_LiPo`（仅原理图）。排查「画布看不到长连线」：Agent 两轮自查确认连接方式为「引脚引出约 20 mil 实体短线 + 同名网络标签」，DRC 严格模式 true、违规列表 []、SW1.3/SW1.4 已显式 No-Connect；网络标签是 EDA 合法电气连接方式（前提是标签挂在导线/引脚上，同名标签被网表引擎视为同一网络），肉眼无长导线不等于漏连。验证记录存档于仓库外 `CodeBuddy_555热身_验证记录.md`，合规边界：官方练习仅作环境旁证，不计入本作品 AC-08。
+
+### Day15（2026-12-06）：AC-08 启动——宿主技能骨架 + 可复现记录模板（先 B 后 A）
+
+- **背景**：AC-08 为 AI Agent 赛道硬要求，官网口径（2026-12-06 重新 fetch 活动页确认）：AI Agent 赛道须接入模型，支持云端 API / Agent 宿主 / 本地模型；须提供可复现运行记录，至少验证一家厂商，每家注明模型名称及版本并附测试样例、预期结果、运行命令；同一作品版本同一组样例验证不同厂商只统计实测通过者；鼓励多厂商兼容性加分。用户在「云端 API（A）/ CodeBuddy 宿主（B）/ 先 B 后 A（C）」中尚未最终拍板，助手按最稳的 C 路线先做不依赖 API Key 的 B 部分，A 留作可选增强（已向用户说明：只做 B 合规，A 非必选，仅增强可复现性与加分）。
+- **新增宿主技能 `.codebuddy/skills/eda-health-check/`（CodeBuddy/WorkBuddy 兼容 SKILL.md）**：
+  1. `SKILL.md`：frontmatter `name/description`（触发场景覆盖 EDA 体检、报告解读、R001-R003、三案例回归）；规定先确认仓库根与 PS5.1 执行策略；工作流 A 离线三案例回归、工作流 B 体检器产出 JSON→读 `summary/findings`→按固定五段结构（总体结论/逐条解读/模型推断复核方向/复检闭环/运行元信息）输出；固定三案例样例与预期；AC-08 存档要求；只读本地、密钥不入库、不夸大替代 EDA DRC 等边界；常见问题（策略拦截、路径、退出码 1/2 非崩溃、模型与 JSON 不一致、技能未加载）。
+  2. `references/samples.md`：固化 case-a/b/c 的输入命令、摘要/退出码、模型必答要点与存档勾选清单，保证「同一作品版本同一组样例」。
+- **新增 `docs/model-validation/` 记录体系**：
+  1. `README.md`：AC-08 六要素（模型名版本/样例/预期/命令/实际结果/结论）、B/A 两形态对比、固定样例总表、复现步骤、合规安全、厂商/宿主验证进度表（待实测填）。
+  2. `host-codebuddy/README.md`：项目级（随仓库）与用户级（`~/.codebuddy/skills`）两种安装、`/skills` 自检、可直接复制的 case-a 指令（b/c 替换案例名）、每样例 6 类证据清单、模型版本记录口径、常见问题；`_TEMPLATE.md` 为宿主验证记录模板（环境/commit/样例/命令/实际结果/预期判定/复现方法）。
+  3. `api/README.md`：云端 API 可选增强说明（DeepSeek/智谱/通义/Kimi 兼容端点与注册口径）、Key 仅环境变量读取与脱敏、计划中的 `scripts/Invoke-AiDiagnosis.ps1` 契约（PS5.1 零依赖 `Invoke-RestMethod`、UTF-8 BOM、body 按 UTF-8 字节发送、退出码 0/2）、多厂商加分顺序；`_TEMPLATE.md` 为 API 验证记录模板。
+- **`.gitignore` 补强**：忽略 `docs/model-validation/**/secrets/`、`reports/`、模型验证运行时产物（`health-report.json`/`ai-response.json`/`screenshot-*.png`/`console-summary.txt`/`command.txt`），脱敏后的 `record.md`、`ai-response.md` 可手动保留；`.env`/`secrets/` 原有规则保留。
+- **README 同步**：顶部状态改 Day15；第 5 层 Agent 层由 ⬜ 改 🚧（技能与模板就绪、待宿主实测）；环境要求区分宿主免 Key 与 API 需 Key；目录结构补 `.codebuddy/` 与 `docs/model-validation/`；AC-08 行改 🚧 进行中；新增「路径 C：AI 模型解读（AC-08，宿主形态，无需 API Key）」；限制第 3 条与下一阶段改为「宿主实测留证 + 可选 API 模块」。
+- **待用户本机执行（B 路线闭环）**：① 用 CodeBuddy 打开仓库根，`/skills` 确认 `eda-health-check`；② 按 `docs/model-validation/host-codebuddy/README.md` 第 3 节依次跑 case-a/b/c 并让模型解读；③ 每案例按 `_TEMPLATE.md` 建记录文件夹，存命令/控制台/JSON/模型回答/截图（脱敏）；④ 回填 `docs/model-validation/README.md` 进度表与 README AC-08 状态；⑤ `git add -A` 提交推送。A 路线（云端 API）待用户决定是否注册厂商拿 Key 后再实现 `Invoke-AiDiagnosis.ps1`。
+
+### Day15 续（2026-12-07）：B 宿主形态三案例实测通过，AC-08 宿主形态闭环
+
+- **环境（本机实测）**：Windows 11 家庭版 中文版（`Win32_OperatingSystem.Caption`）、Windows PowerShell 5.1.26100.9818、git 2.56.1.windows.1；CodeBuddy CN IDE（图形对话面板，首启界面 5.0.0，精确 IDE 版本以「帮助/关于」为准），WeCom 登录；模型选择器界面标识 `Hy4 flash`（限免，倍率 0.00x），模型自报腾讯混元 Hy（Tencent Hunyuan Hy），宿主界面未暴露更精确底层版本号，按宿主形态如实记录。
+- **技能加载**：CodeBuddy 打开仓库根（含 `.codebuddy/` 的一层）并信任作者后，图形面板 `/skills` 在「项目内（.codebuddy/skills）」分组识别 `eda-health-check`（用户级另有官方 `easyeda-cli`，互不影响）；无需用户级复制或重载。
+- **三案例脚本层（终端，全绝对路径参数，Tee 落盘）**：
+  1. `case-a-floating-net`：摘要 `0/1/0/1`、退出码 `1`，唯一 finding `[警告][R003]` 悬空引脚 `R1.2|R1.1|R2.2|R2.1|C1.1|C1.2`，与 `expected.json` 一致；
+  2. `case-b-duplicate-designator`：摘要 `1/4/0/5`、退出码 `2`，`[严重][R001]` 重复位号 R1 + 4 条警告（R2/C1 网表有 BOM 缺、C? 未标注、R3 BOM 有网表缺），与 `expected.json` 一致；
+  3. `case-c-bom-missing-fields`：摘要 `0/2/1/3`、退出码 `1`，`[警告][R002]` R2 缺封装、缺立创/厂商料号 + `[提示][R002]` R2 缺数值，与 `expected.json` 一致，无 R001/R003 及跨文件「不一致」误报。
+- **三案例模型解读层（CodeBuddy 图形面板，固定指令 + 五段契约）**：每案例模型均准确复述 summary 与退出码（并说明 exit 1/2 是警告/严重态而非崩溃）、逐条覆盖 findings 的规则/级别/位置/修复建议、未编造 `expected.json` forbid 项、给出修复后重跑同一命令的复检闭环与运行元信息（宿主/模型/报告路径/时间/Tokens）；判定模型解读层 PASS。三案例均为「脚本层 + 模型解读层」双 PASS，总体实测通过。
+- **证据入库**：`docs/model-validation/host-codebuddy/2026-12-07-case-{a,b,c}/` 各含 `command.txt`（体检命令 + 模型指令原文 + 宿主模型日期）、`console-summary.txt`（控制台摘要 + EXITCODE）、`health-report.json`（终端归档报告副本）、`record.md`（六要素验证记录，含环境/预期/实际/判定/复现方法）、`ai-response.md`（模型回答全文导出，复制带 Markdown 转义符 `\#`/`\-`/`\\`，GitHub 渲染正常，原样保留为真实导出）。截图 `screenshot-ai-response.png`/`screenshot-console.png` 含本机用户名/路径/企业微信信息，按 `.gitignore` 默认不入库，本地留存。
+- **口径与备注**：① 模型回答元信息引用的报告时间戳（case-a 00:50:05、case-b 01:06:11、case-c 01:18:21）与终端归档报告（00:57:03、01:06:08、01:18:20）存在数秒至数分钟差异，系 Agent 在对话内自行重跑/读取最新报告所致，两者 summary 一致，记录以终端归档 `health-report.json` 为准；② 手动终端复跑须先 `Set-Location` 仓库根并用 `$root=(Get-Location).Path` 拼绝对路径，否则相对路径会被解析到用户主目录导致 `DirectoryNotFoundException`，且异常残留的 `$LASTEXITCODE=0` 不可信，须以正常跑完打印的 `EXITCODE=` 为准；③ `.gitignore` 收窄为仅忽略 `reports/`、`ai-response.json`、`screenshot-*.png`，放行证据目录五件套。
+- **文档同步**：`docs/model-validation/README.md` 形态表与第 6 节进度表把 B 宿主 CodeBuddy CN + Hy4 flash 三案例标为 ✅ 实测通过；根 `README.md` 顶部状态、第 5 层 Agent 层、AC-08 验收行、限制第 3 条与下一阶段同步为「宿主形态已达标」。
+- **遗留 / 可选增强**：① 三份 `record.md` 第 1 节 commit 哈希在首次 AC-08 提交后回填并二次提交；② 可选零 Key 多厂商兼容性加分：用 CodeBuddy 内置 Deepseek-V4.1-Flash / GLM-5.4 以同一 commit、同一组 case-a/b/c 复跑并各自建记录目录（是否消耗额度/需订阅以界面为准）；③ 可选 A 路线云端 API 独立模块（`scripts/Invoke-AiDiagnosis.ps1` 尚未实现，需用户本人注册厂商并配置环境变量 Key，助手不接触明文 Key）；④ 演示视频补录 S7.5 模型解读段。

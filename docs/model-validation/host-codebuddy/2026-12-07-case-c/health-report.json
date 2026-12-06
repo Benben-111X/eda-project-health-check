@@ -1,0 +1,69 @@
+{
+    "generatedAt":  "2026-12-07 01:18:21",
+    "input":  {
+                  "bom":  ".\\test-fixtures\\case-c-bom-missing-fields\\BOM.csv",
+                  "netlist":  ".\\test-fixtures\\case-c-bom-missing-fields\\Netlist.net",
+                  "drc":  ".\\test-fixtures\\case-c-bom-missing-fields\\drc.json"
+              },
+    "summary":  {
+                    "severe":  0,
+                    "warning":  2,
+                    "tip":  1,
+                    "total":  3
+                },
+    "bom":  {
+                "rows":  3,
+                "designators":  [
+                                    "R1",
+                                    "R2",
+                                    "C1"
+                                ],
+                "unlabeled":  [
+
+                              ]
+            },
+    "netlist":  {
+                    "components":  3,
+                    "nets":  3,
+                    "componentDesignators":  [
+                                                 "R2",
+                                                 "R1",
+                                                 "C1"
+                                             ]
+                },
+    "drc":  {
+                "violationCount":  0,
+                "violations":  [
+
+                               ]
+            },
+    "findings":  [
+                     {
+                         "rule":  "R002",
+                         "category":  "BOM 完整性",
+                         "level":  "警告",
+                         "title":  "BOM 行缺少封装（Footprint）",
+                         "location":  "R2",
+                         "detail":  "BOM 第 2 行（）没有封装字段，无法判断 PCB 封装与采购规格。",
+                         "suggestion":  "在 EDA 元件属性中补全封装（如 0603/R0603/SOT-23），重新导出 BOM。"
+                     },
+                     {
+                         "rule":  "R002",
+                         "category":  "BOM 完整性",
+                         "level":  "警告",
+                         "title":  "BOM 行缺少立创料号 / 厂商料号",
+                         "location":  "R2",
+                         "detail":  "BOM 第 2 行（）既无立创商城料号（Supplier Part）也无厂商料号（Manufacturer Part），后续采购与替代料核对困难。",
+                         "suggestion":  "优先在立创商城元件库中选择带 LCSC 料号的器件；若为自定义器件，至少补厂商料号（MPN）。"
+                     },
+                     {
+                         "rule":  "R002",
+                         "category":  "BOM 完整性",
+                         "level":  "提示",
+                         "title":  "BOM 行缺少数值/型号（Value/Comment）",
+                         "location":  "R2",
+                         "detail":  "BOM 第 2 行没有 Value/Comment 描述，难以区分同封装不同参数的元件。",
+                         "suggestion":  "补全元件参数值（如 100nF、1kΩ、10kΩ）。"
+                     }
+                 ]
+}

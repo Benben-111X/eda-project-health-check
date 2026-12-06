@@ -1,0 +1,8 @@
+﻿[体检命令]
+.\scripts\Invoke-HealthCheck.ps1 -Bom .\test-fixtures\case-c-bom-missing-fields\BOM.csv -Netlist .\test-fixtures\case-c-bom-missing-fields\Netlist.net -Drc .\test-fixtures\case-c-bom-missing-fields\drc.json -OutDir .\reports\ai-demo-case-c
+
+[发送给 CodeBuddy 模型的指令原文]
+请使用 eda-health-check 技能，对固定样例 case-c-bom-missing-fields 做体检并按技能的「模型输出契约」生成中文 AI 解读。要求：1. 先在仓库根目录执行 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass（如需要），再运行：.\scripts\Invoke-HealthCheck.ps1 -Bom .\test-fixtures\case-c-bom-missing-fields\BOM.csv -Netlist .\test-fixtures\case-c-bom-missing-fields\Netlist.net -Drc .\test-fixtures\case-c-bom-missing-fields\drc.json -OutDir .\reports\ai-demo-case-c 2. 读取生成的 health-report-*.json 的 summary 与 findings，严格按 SKILL.md 第 2 节的五段结构输出。3. 只依据 JSON 中实际存在的 findings 解读，不要编造问题；脚本退出码 1 表示检出警告，不是崩溃。4. 最后给出修复后重跑同一命令的复检闭环。
+
+[宿主与模型]
+宿主：CodeBuddy CN IDE；模型：Hy4 flash（Tencent Hunyuan Hy，界面未暴露更精确版本号）；日期：2026-12-07。

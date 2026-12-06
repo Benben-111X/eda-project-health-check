@@ -1,7 +1,7 @@
 # 嘉立创 EDA 工程体检助手（eda-project-health-check）
 
 > 参赛项目：嘉立创 EDA「AI 驱动硬件开发工具生态热身赛」· AI Agent 赛道（暂定）
-> 项目状态：🚧 最小可用版本已成型（Day 13：CLI 采集 + 中文体检器 + 三案例一键回归均已真机跑通；AI 模型接入为下一阶段）
+> 项目状态：🚧 最小可用版本已成型（Day 13：CLI 采集 + 中文体检器 + 三案例一键回归均已真机跑通；Day 15：AC-08 宿主形态已在 CodeBuddy CN + Hy4 flash（腾讯混元 Hy）上用固定 case-a/b/c 三案例实测通过，脚本层与模型解读层双 PASS 并留存可复现证据；云端 API 模块为可选增强）
 > 仓库建立日期：2026-12-04（连续提交记录自启动阶段保留）
 
 ## 一句话介绍
@@ -35,10 +35,10 @@
 2. **数据采集层 ✅**：导出 BOM（CSV）、原理图截图（PNG）、网表（.net）、DRC（JSON），均有固化脚本。
 3. **规则检查层 ✅**：对 BOM / 网表 / DRC / 位号 / 封装做一致性与完整性规则检查（R001–R003），输出结构化问题列表。
 4. **报告层 ✅**：生成中文 Markdown / JSON / 终端报告，按严重级别排序并给出修复建议，另附修复前后 diff 工具。
-5. **Agent 层（AI Agent 赛道要求）⬜**：接入大模型对检查结果进行中文解读、追问与修复建议生成；至少验证一家模型厂商并保留可复现运行记录（下一阶段）。
+5. **Agent 层（AI Agent 赛道要求）✅（宿主形态）**：接入大模型对检查结果进行中文解读、追问与修复建议生成。已提供 CodeBuddy/WorkBuddy 宿主技能（`.codebuddy/skills/eda-health-check/`）与 AC-08 可复现记录（`docs/model-validation/`）；已在 CodeBuddy CN + Hy4 flash（腾讯混元 Hy）上用固定 case-a/b/c 三案例实测通过（脚本层 + 模型解读层双 PASS，证据含命令、控制台摘要、JSON、模型回答与记录）；云端 API 独立模块为可选增强（见 `docs/model-validation/README.md`）。
 6. **测试与交付层 🚧**：≥3 个故意制造缺陷的测试案例 + 一键回归 + 本 README 验收表已完成；演示视频待录制。
 
-> 说明：第 1–4、6 层已完成最小真实闭环（CLI 采集 → 中文分级体检报告 → 三案例一键回归，见 `docs/DEVLOG.md`）；第 5 层 AI Agent 模型接入为下一阶段（AC-08）。
+> 说明：第 1–4、6 层已完成最小真实闭环（CLI 采集 → 中文分级体检报告 → 三案例一键回归，见 `docs/DEVLOG.md`）；第 5 层 AI Agent 模型接入（AC-08）已以 CodeBuddy 宿主形态（Hy4 flash / 腾讯混元 Hy）用固定 case-a/b/c 三案例实测通过并留存证据（见 `docs/model-validation/`），云端 API 独立模块为可选增强。
 
 ## 环境要求
 
@@ -46,7 +46,7 @@
 - 嘉立创 EDA 专业版（实测 `lceda-pro doctor` 返回 `connected:true`，CLI 桥接 `4.1.126`；需 4.1.70+ 内置 CLI；仅「真机采集 / 导出」步骤需要，跑离线回归不需要打开 EDA）
 - Git for Windows（实测 `2.56.1.windows.1`，仅克隆 / 提交用）
 - 可选：Python 3（仅 `tests/verify_logic.py` 开发自检使用；一键回归 `tests/Run-Tests.ps1` 不需要 Python）
-- 可选：大模型 API Key（仅 AI Agent 层阶段使用，当前离线体检与回归不需要）
+- 可选：大模型 API Key（仅「云端 API 独立模块」形态使用；CodeBuddy/WorkBuddy 宿主形态使用已登录账号，无需 API Key。当前离线体检与回归不需要）
 
 ## 快速开始
 
@@ -126,6 +126,16 @@ lceda-pro session list
 
 > 说明：`lceda-pro invoke` 直接执行 JS 的底层用法见 `scripts/README.md` 与 `docs/DEVLOG.md`；日常使用优先走上面的固化脚本。
 
+### 路径 C：AI 模型解读（AC-08，宿主形态，无需 API Key）
+
+本项目提供 CodeBuddy / WorkBuddy 宿主技能 `.codebuddy/skills/eda-health-check/`，由宿主内模型调用上面的体检脚本并把 JSON 报告转成结构化中文诊断。
+
+1. 用 CodeBuddy 打开本仓库根目录，输入 `/skills` 确认 `eda-health-check` 已加载（项目级技能随仓库提供；也可复制到 `~/.codebuddy/skills/` 做用户级安装，见 `docs/model-validation/host-codebuddy/README.md`）。
+2. 让技能对固定样例 `case-a-floating-net` 跑体检并按技能输出契约解读（指令原文见 `docs/model-validation/host-codebuddy/README.md` 第 3 节），再依次跑 case-b / case-c。
+3. 按 `docs/model-validation/host-codebuddy/_TEMPLATE.md` 留存模型名称版本、样例、预期、命令、模型回答与截图，形成 AC-08 可复现记录。
+
+> 云端 API 独立模块（命令行一键复现、多厂商兼容性加分）为可选增强，见 `docs/model-validation/api/README.md`；不做不影响 AC-08 以宿主形态达标。
+
 ## 目录结构
 
 ```
@@ -146,6 +156,8 @@ eda-project-health-check/
 ├── tests/
 │   ├── Run-Tests.ps1             # Day13 一键回归（纯 PS5.1 零依赖，跑三案例并比对预期）
 │   └── verify_logic.py           # 开发自检（Python 等价规则，仅开发侧使用）
+├── .codebuddy/skills/eda-health-check/  # AC-08 宿主形态：CodeBuddy/WorkBuddy 技能（SKILL.md + 固定样例参考）
+├── docs/model-validation/        # AC-08 模型接入与可复现记录（宿主形态 + 云端 API 形态模板与进度表）
 └── scripts/                      # 可复用导出 / 体检 / 报告 diff 脚本（含 scripts/README.md）
 ```
 
@@ -162,7 +174,7 @@ eda-project-health-check/
 | AC-05 | 固化可复用导出脚本，一键复现 AC-03/04 | `scripts/` 下 Export-Bom/Shot/Drc/Netlist 脚本运行成功并产出文件 | ✅ 已完成（Day9–10，真机导出验证） |
 | AC-06 | 至少 3 个可运行测试案例（含故意缺陷工程） | `.\tests\Run-Tests.ps1` 一键回归，三案例 PASS；每案例有 `expected.json` 预期 | ✅ 已完成（Day13，3 案例 + 一键回归，PS5.1 实测 3/3 PASS） |
 | AC-07 | 输出中文分级体检报告（含修复建议） | 对缺陷工程跑出报告并人工核对 | ✅ 已验证（Day11–12，真机 day12-defect→fixed 闭环，0/1/0/1→0/0/0/0） |
-| AC-08 | 接入至少一家大模型并保留可复现记录 | 模型调用命令 / 样例 / 预期 / 实际结果存档 | ⬜ 下一阶段（AI Agent 赛道硬要求） |
+| AC-08 | 接入至少一家大模型并保留可复现记录 | 模型调用命令 / 样例 / 预期 / 实际结果存档 | ✅ 已完成（宿主形态）：CodeBuddy CN + Hy4 flash（腾讯混元 Hy），固定 case-a/b/c 三案例脚本层与模型解读层双 PASS，证据存于 `docs/model-validation/host-codebuddy/2026-12-07-case-*/`；云端 API 模块为可选增强 |
 | AC-09 | 公开 GitHub 仓库 + 连续真实 Commit | 仓库公开、提交历史从启动阶段连续 | ✅ 已完成（`github.com/Benben-111X/eda-project-health-check`，2026-12-04 起连续提交） |
 | AC-10 | 完整演示视频（真实输入与可核验结果） | 视频可正常观看，含操作与结果 | ⬜ 后续阶段（Day14 准备脚本/分镜） |
 
@@ -201,9 +213,9 @@ eda-project-health-check/
 - **当前限制**：
   1. 体检规则覆盖常见新手问题，尚未覆盖全部 EDA DRC/ERC 规则，也不替代官方检查；
   2. 真机采集依赖 Windows + 嘉立创 EDA 专业版 + CLI 桥接，离线回归（路径 A）不需要 EDA；
-  3. AI Agent 层（AC-08）尚未接入大模型，当前为确定性规则检查，报告由规则生成而非模型生成；
+  3. AI Agent 层（AC-08）已以 CodeBuddy 宿主形态（Hy4 flash / 腾讯混元 Hy）完成固定 case-a/b/c 三案例实测留证；宿主形态依赖 GUI 登录态与模型选择器标识，精确底层模型版本号宿主未暴露；云端 API 独立模块尚未实现（可选增强，不影响 AC-08 宿主形态达标）；
   4. 案例夹具为最小合成工程（案例 A 按 Day12 真机缺陷结构等价合成），真机原始证据另存于 `examples/`。
-- **下一阶段**：接入至少一家大模型厂商做中文解读 / 追问 / 修复建议（注明模型名称与版本、测试样例、预期结果、运行命令并留存可复现记录）；扩充测试案例与演示视频。
+- **下一阶段（AC-08 增强 / 视频）**：B 宿主形态已达标并入库；可选①用 CodeBuddy 内置 Deepseek-V4.1-Flash / GLM-5.4 以同一 commit、同一组 case-a/b/c 复跑，做「同版本同样例多厂商」兼容性加分；可选②实现云端 API 模块（`docs/model-validation/api/`）补命令行一键复现；随后录制含模型解读段的演示视频。
 
 ## 参赛话题
 

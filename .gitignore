@@ -20,6 +20,17 @@ test-fixtures/**/.run/
 .env
 .env.*
 secrets/
+docs/model-validation/**/secrets/
+
+# AC-08 模型验证：
+# - reports/ 为体检器运行时报告输出目录，整体忽略（证据副本已复制到各记录目录）；
+# - 各记录目录 docs/model-validation/**/2026-*-case-*/ 下的 command.txt / console-summary.txt /
+#   health-report.json / record.md / ai-response.md 是 AC-08 可复现证据，默认入库，不要忽略；
+# - 仅 A 路线云端 API 的原始响应 JSON 与截图（可能含本机用户名/路径/账号信息）默认不入库，
+#   如需提交截图请先脱敏并使用 git add -f。
+reports/
+docs/model-validation/**/ai-response.json
+docs/model-validation/**/screenshot-*.png
 
 # 大体积二进制产物（examples 下保留小体积证据文件，大文件按需用 Git LFS 或 Release）
 *.eprj3
